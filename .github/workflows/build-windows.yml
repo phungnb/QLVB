@@ -2,7 +2,7 @@ name: Build Windows Portable
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, "mvp-*"]
     paths: ["qlvb/**", "tests/**", "run_qlvb.py", "requirements.txt", ".github/workflows/build-windows.yml"]
 
 permissions:
@@ -63,4 +63,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = "build-$env:GITHUB_RUN_NUMBER"
-          gh release create $tag QLVB-portable-win64.zip --title "QLVB bản thử nội bộ $tag" --notes "Bản build tự động từ commit $env:GITHUB_SHA. Giải nén, chạy QLVB.exe. Xem HUONG_DAN.txt." --prerelease
+          gh release create $tag QLVB-portable-win64.zip --title "QLVB bản thử nội bộ $tag" --notes "Bản build tự động từ commit $env:GITHUB_SHA. Giải nén, chạy QLVB.exe. Xem HUONG_DAN.txt." --prerelease --target $env:GITHUB_SHA

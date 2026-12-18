@@ -5,3 +5,4 @@ pypdfium2>=4.30
 openpyxl>=3.1
 pillow>=10
 pywebview>=5.3
+# build trigger
