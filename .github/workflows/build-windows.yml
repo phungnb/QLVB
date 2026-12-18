@@ -1,0 +1,66 @@
+name: Build Windows Portable
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["qlvb/**", "tests/**", "run_qlvb.py", "requirements.txt", ".github/workflows/build-windows.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cài thư viện
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller pytest httpx
+      - name: Kiểm thử tự động
+        run: python -X utf8 -m pytest -q tests
+      - name: Đóng gói QLVB.exe (onedir, không cửa sổ console)
+        run: |
+          pyinstaller --noconfirm --onedir --windowed --name QLVB `
+            --add-data "qlvb/web;qlvb/web" --collect-submodules uvicorn --collect-all webview `
+            --hidden-import qlvb.api run_qlvb.py
+      - name: Kèm Tesseract OCR + gói tiếng Việt
+        run: |
+          choco install tesseract -y --no-progress
+          $dst = "dist\QLVB\tesseract"
+          Copy-Item "C:\Program Files\Tesseract-OCR" $dst -Recurse
+          Remove-Item "$dst\tessdata\*" -Recurse -Force
+          Copy-Item "C:\Program Files\Tesseract-OCR\tessdata\configs" "$dst\tessdata\configs" -Recurse -ErrorAction SilentlyContinue
+          Invoke-WebRequest https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/vie.traineddata -OutFile "$dst\tessdata\vie.traineddata"
+          Invoke-WebRequest https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/osd.traineddata -OutFile "$dst\tessdata\osd.traineddata"
+          Get-ChildItem $dst -Filter "unins*" | Remove-Item -Force
+          Get-ChildItem $dst\doc -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
+      - name: Tự kiểm bản đóng gói
+        run: |
+          $p = Start-Process -FilePath "dist\QLVB\QLVB.exe" -ArgumentList "--selftest", "$env:RUNNER_TEMP\selftest.json" -Wait -PassThru
+          Get-Content "$env:RUNNER_TEMP\selftest.json"
+          if ($p.ExitCode -ne 0) { throw "Tự kiểm thất bại" }
+      - name: Nén gói Portable
+        run: |
+          Copy-Item docs\HUONG_DAN.txt dist\QLVB\HUONG_DAN.txt
+          $size = (Get-ChildItem dist\QLVB -Recurse | Measure-Object Length -Sum).Sum / 1MB
+          "Kích thước thư mục: $([math]::Round($size,1)) MB"
+          Compress-Archive -Path dist\QLVB -DestinationPath QLVB-portable-win64.zip
+          (Get-Item QLVB-portable-win64.zip).Length / 1MB
+      - name: Quét Defender
+        continue-on-error: true
+        run: |
+          & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File "$PWD\dist\QLVB" -DisableRemediation
+      - name: Phát hành bản build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "build-$env:GITHUB_RUN_NUMBER"
+          gh release create $tag QLVB-portable-win64.zip --title "QLVB bản thử nội bộ $tag" --notes "Bản build tự động từ commit $env:GITHUB_SHA. Giải nén, chạy QLVB.exe. Xem HUONG_DAN.txt." --prerelease

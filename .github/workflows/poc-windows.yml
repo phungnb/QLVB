@@ -48,7 +48,7 @@ jobs:
           New-Item -ItemType Directory -Force tessdata | Out-Null
           Invoke-WebRequest https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/vie.traineddata -OutFile tessdata/vie.traineddata
           Invoke-WebRequest https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/osd.traineddata -OutFile tessdata/osd.traineddata
-          python -I poc/win/ocr_test.py --tesseract "C:\Program Files\Tesseract-OCR\tesseract.exe" --tessdata tessdata --out reports/ocr.json
+          python -X utf8 -I poc/win/ocr_test.py --tesseract "C:\Program Files\Tesseract-OCR\tesseract.exe" --tessdata tessdata --out reports/ocr.json
           $size = (Get-ChildItem "C:\Program Files\Tesseract-OCR" -Recurse | Measure-Object Length -Sum).Sum / 1MB
           "tesseract_dir_MB=$([math]::Round($size,1))" | Out-File -Append -Encoding utf8 reports/sizes.txt
       - name: Đóng gói PyInstaller (onedir) và chạy tự kiểm

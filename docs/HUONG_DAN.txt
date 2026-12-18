@@ -1,0 +1,34 @@
+QLVB - PHẦN MỀM QUẢN LÝ VĂN BẢN CHẠY TRÊN MÁY (bản thử nội bộ)
+
+1. CÀI ĐẶT
+   - Giải nén QLVB-portable-win64.zip vào ổ cục bộ, ví dụ D:\QLVB. Không đặt trong OneDrive, Google Drive hay ổ mạng.
+   - Chạy QLVB.exe. Không cần quyền Admin. Cần Windows 10/11 có Microsoft Edge WebView2 (Windows 11 có sẵn).
+   - Dữ liệu nằm trong thư mục QLVB_Data cạnh QLVB.exe:
+       QLVB_Data\vault\     tệp văn bản (mở trực tiếp bằng Explorer được)
+       QLVB_Data\data\      cơ sở dữ liệu vault.db
+       QLVB_Data\backups\   sao lưu tự động mỗi ngày (giữ 7 bản)
+       QLVB_Data\exports\   sổ văn bản xuất ra .xlsx
+   - Đổi máy: chép nguyên thư mục QLVB sang máy mới.
+
+2. DÙNG HẰNG NGÀY
+   - Nạp: kéo-thả tệp vào bảng giữa, hoặc bấm "+ Nạp tệp". Tệp mới vào Bể chứa.
+   - Quét ổ đĩa cũ: "Quét ổ đĩa" > chọn thư mục > "Xem trước" (chưa ghi gì) > "Nạp".
+     Tệp trùng nội dung (SHA-256) và tệp rác (~$, .tmp) tự bỏ qua.
+   - Chuẩn hóa: bấm vào ô trong bảng để sửa Số ký hiệu, Ngày, Trích yếu, Loại, Hiệu lực.
+     Tab sang ô kế, Enter lưu và xuống dòng, Esc hủy.
+   - Xếp thư mục: tích chọn nhiều dòng > "Chuyển vào thư mục…". Có thể nhớ quy tắc (ví dụ số ký hiệu
+     chứa "QĐ" thì tự vào thư mục Quyết định).
+   - STT cấp một lần khi nạp (dạng 2026-0001), không đổi khi chuyển thư mục hay sửa thông tin.
+   - Tìm kiếm: gõ có dấu hoặc không dấu. Mặc định xếp theo ngày mới nhất. Đặt trong ngoặc kép để tìm
+     đúng cụm từ, ví dụ "dieu dong".
+   - Văn bản thay thế: mở văn bản mới > "Thêm quan hệ" > "thay thế" > chọn văn bản cũ.
+     Văn bản cũ tự chuyển sang "Bị thay thế".
+   - Xóa: vào Thùng rác, giữ 30 ngày, khôi phục được.
+
+3. LƯU Ý
+   - Có thể mở và sửa tệp bằng Office ngay trong kho. Lần mở phần mềm sau, tệp được đánh dấu
+     "Sửa ngoài ứng dụng" và lập chỉ mục lại. Phần mềm không tự tạo phiên bản cho bản sửa này.
+   - Đổi tên hoặc chuyển tệp trong Explorer: phần mềm tự nối lại. Xóa tệp trong Explorer:
+     phần mềm báo "Mất tệp" ở mục "Tệp cần đối soát".
+   - OCR (nhận dạng chữ trên bản scan) chạy nền, khoảng 1-3 giây mỗi trang.
+   - Bản này CHƯA có kho mã hóa cho tài liệu nhạy cảm. Nếu cần, mã hóa cả ổ bằng BitLocker.

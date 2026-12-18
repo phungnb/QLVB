@@ -1,0 +1,110 @@
+"""Sao lưu 1-click (.zip có manifest SHA-256), khôi phục, xuất sổ văn bản .xlsx."""
+import datetime, hashlib, json, os, sqlite3, tempfile, zipfile
+from .store import VALIDITY, FLOWS
+
+def create_backup(store, out_dir=None):
+    out_dir = out_dir or os.path.join(store.root, "backups")
+    os.makedirs(out_dir, exist_ok=True)
+    stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    out = os.path.join(out_dir, f"QLVB_backup_{stamp}.zip")
+    tmpdb = os.path.join(tempfile.mkdtemp(prefix="qlvb_bk_"), "vault.db")
+    with store.lock:
+        dst = sqlite3.connect(tmpdb)
+        store.db.backup(dst)
+        dst.close()
+        files = store.q("SELECT rel_path FROM files WHERE rel_path IS NOT NULL")
+    manifest = {"created": stamp, "app": "QLVB", "files": {}}
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as z:
+        z.write(tmpdb, "data/vault.db")
+        manifest["files"]["data/vault.db"] = _sha(tmpdb)
+        for f in files:
+            p = os.path.join(store.vault, *f["rel_path"].split("/"))
+            if os.path.isfile(p):
+                arc = "vault/" + f["rel_path"]
+                z.write(p, arc, compress_type=zipfile.ZIP_STORED if p.lower().endswith((".pdf", ".jpg", ".png", ".docx", ".xlsx", ".zip")) else zipfile.ZIP_DEFLATED)
+                manifest["files"][arc] = _sha(p)
+        z.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=1))
+    os.remove(tmpdb)
+    with store.lock, store.tx():
+        store.audit("BACKUP", None, path=out, files=len(manifest["files"]))
+    return {"path": out, "files": len(manifest["files"]), "size": os.path.getsize(out)}
+
+def _sha(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+def verify_backup(zip_path):
+    bad = []
+    with zipfile.ZipFile(zip_path) as z:
+        man = json.loads(z.read("manifest.json"))
+        for arc, sha in man["files"].items():
+            h = hashlib.sha256()
+            with z.open(arc) as f:
+                for b in iter(lambda: f.read(1 << 20), b""):
+                    h.update(b)
+            if h.hexdigest() != sha:
+                bad.append(arc)
+    return {"ok": not bad, "bad": bad, "files": len(man["files"])}
+
+def restore_backup(zip_path, target_root):
+    """Giải nén vào một thư mục gốc TRỐNG (máy mới). Kiểm checksum trước khi giải nén."""
+    v = verify_backup(zip_path)
+    if not v["ok"]:
+        raise ValueError(f"Gói sao lưu hỏng: {len(v['bad'])} tệp sai checksum")
+    if os.path.exists(os.path.join(target_root, "data", "vault.db")):
+        raise ValueError("Thư mục đích đã có dữ liệu; hãy chọn thư mục trống")
+    root = os.path.abspath(target_root)
+    with zipfile.ZipFile(zip_path) as z:
+        for info in z.infolist():
+            dest = os.path.abspath(os.path.join(root, info.filename))
+            if not dest.startswith(root + os.sep):
+                raise ValueError("Gói sao lưu chứa đường dẫn không hợp lệ")
+        z.extractall(root)
+    os.remove(os.path.join(root, "manifest.json"))
+    return v
+
+COLUMNS = [("STT", "stt", 11), ("Số, ký hiệu", "doc_number", 18), ("Ngày văn bản", "doc_date", 12),
+           ("Loại văn bản", "doc_type", 14), ("Đến/Đi", "flow", 9), ("Số đến", "received_no", 9),
+           ("Ngày đến", "received_date", 11), ("Nơi gửi/nhận", "issuer", 22), ("Trích yếu nội dung", "summary", 50),
+           ("Người ký", "signer", 18), ("Hiệu lực", "validity", 13), ("Thư mục", "folder", 20), ("Ghi chú", "notes", 24)]
+
+def export_register(store, out_path, folder_id=None, year=None, flow=None):
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font
+    where, args = ["d.is_deleted=0"], []
+    if folder_id:
+        ids = store.subfolder_ids(folder_id)
+        where.append(f"d.folder_id IN ({','.join('?' * len(ids))})"); args += ids
+    if year:
+        where.append("substr(d.doc_date,1,4)=?"); args.append(str(year))
+    if flow:
+        where.append("d.flow=?"); args.append(flow)
+    with store.lock:
+        rows = store.q(f"""SELECT d.*, fo.name AS folder FROM documents d JOIN folders fo ON fo.id=d.folder_id
+                           WHERE {' AND '.join(where)} ORDER BY d.stt""", args)
+    wb = Workbook(); ws = wb.active; ws.title = "So van ban"
+    title = "SỔ ĐĂNG KÝ VĂN BẢN" + (f" {FLOWS.get(flow, '').upper()}" if flow else "") + (f" NĂM {year}" if year else "")
+    ws.append([title]); ws["A1"].font = Font(bold=True, size=14)
+    ws.append([])
+    ws.append([c[0] for c in COLUMNS])
+    for i, c in enumerate(COLUMNS, 1):
+        ws.cell(row=3, column=i).font = Font(bold=True)
+        ws.column_dimensions[ws.cell(row=3, column=i).column_letter].width = c[2]
+    for r in rows:
+        vals = []
+        for _, key, _ in COLUMNS:
+            v = r.get(key) or ""
+            if key == "validity": v = VALIDITY.get(v, v)
+            if key == "flow": v = FLOWS.get(v, v)
+            if key in ("doc_date", "received_date") and len(v) == 10: v = f"{v[8:10]}/{v[5:7]}/{v[0:4]}"
+            vals.append(v)
+        ws.append(vals)
+    for row in ws.iter_rows(min_row=4):
+        for c in row:
+            c.alignment = Alignment(wrap_text=True, vertical="top")
+    ws.freeze_panes = "A4"
+    wb.save(out_path)
+    return {"path": out_path, "rows": len(rows)}
