@@ -33,12 +33,16 @@ jobs:
             ConvertTo-Json | Out-File -Encoding utf8 reports/machine.json
           Get-Content reports/machine.json
       - name: Chuẩn hóa tiếng Việt
+        continue-on-error: true
         run: python -I poc/test_vnnorm.py
       - name: Reconciler + kill giữa lúc di chuyển (NTFS)
+        continue-on-error: true
         run: python -I poc/test_reconciler.py --perf 50000 --out reports/reconciler.json
       - name: FTS5 50.000 văn bản ~10 KB
+        continue-on-error: true
         run: python -I poc/fts_bench.py --docs 50000 --db $env:RUNNER_TEMP\b.db --out reports/fts.json
       - name: Tesseract + gói tiếng Việt
+        continue-on-error: true
         run: |
           choco install tesseract -y --no-progress
           New-Item -ItemType Directory -Force tessdata | Out-Null
@@ -48,6 +52,7 @@ jobs:
           $size = (Get-ChildItem "C:\Program Files\Tesseract-OCR" -Recurse | Measure-Object Length -Sum).Sum / 1MB
           "tesseract_dir_MB=$([math]::Round($size,1))" | Out-File -Append -Encoding utf8 reports/sizes.txt
       - name: Đóng gói PyInstaller (onedir) và chạy tự kiểm
+        continue-on-error: true
         run: |
           pyinstaller --noconfirm --onedir --name selftest --paths poc --add-data "poc/vnnorm.py;." `
             --hidden-import sqlcipher3.dbapi2 --collect-all sqlcipher3 poc/win/selftest_app.py

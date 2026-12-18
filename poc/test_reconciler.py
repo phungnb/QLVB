@@ -9,6 +9,7 @@ def write(p, data):
     with open(p, "wb") as f: f.write(data)
 
 def fresh(tmp):
+    tmp = tempfile.mkdtemp(dir=tmp)  # mỗi ca một thư mục riêng (Windows khóa tệp DB đang mở)
     root = os.path.join(tmp, "vault"); dbp = os.path.join(tmp, "v.db")
     shutil.rmtree(root, ignore_errors=True)
     for e in ("", "-wal", "-shm"):
@@ -55,6 +56,7 @@ def case_tests(tmp):
     k2 = {}
     for k, v in r2["events"]: k2[k] = k2.get(k, 0) + 1
     ok = got == expect and "MODIFIED" not in k2 and "RELINKED" not in k2
+    db.close()
     return {"pass": ok, "expected": expect, "got": got, "events": kinds,
             "second_run": k2, "second_run_hashed": r2["hashed"]}
 
@@ -92,6 +94,7 @@ def perf(tmp, n):
     first = time.perf_counter() - t
     r1 = {"events": []}
     t = time.perf_counter(); r2 = R.reconcile(db, root); second = time.perf_counter() - t
+    db.close()
     # băm: đo thông lượng trên 1 tệp 200 MB
     big = os.path.join(tmp, "big.bin")
     with open(big, "wb") as f:
