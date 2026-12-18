@@ -1,0 +1,9 @@
+__pycache__/
+*.db
+*.db-wal
+*.db-shm
+build/
+dist/
+*.spec
+reports/
+tessdata/

@@ -1,0 +1,91 @@
+{
+ "platform": "linux",
+ "cases": {
+  "pass": true,
+  "expected": {
+   "MODIFIED": 1,
+   "RELINKED": 3,
+   "SUGGEST_LINK": 1,
+   "DUPLICATE": 1,
+   "NEW": 1,
+   "MISSING_FILE": 2
+  },
+  "got": {
+   "MODIFIED": 1,
+   "RELINKED": 3,
+   "DUPLICATE": 1,
+   "NEW": 1,
+   "SUGGEST_LINK": 1,
+   "MISSING_FILE": 2
+  },
+  "events": {
+   "MODIFIED": [
+    "01_QD/001_125-QD_Quy_dinh_QC_v1.docx"
+   ],
+   "RELINKED": [
+    "02_HD/002_09-HD_Mua_ban_v1.pdf -> 02_Hop_dong/002_09-HD_Mua_ban_v1.pdf",
+    "02_HD/001_08-HD_Gia_cong_v1.xlsx -> 02_Hop_dong/001_08-HD_Gia_cong_v1.xlsx",
+    "01_QD/002_126-QD_Dieu_dong_v1.pdf -> 01_QD/QD 126 dieu dong.pdf"
+   ],
+   "DUPLICATE": [
+    "02_Hop_dong/002_09-HD_Mua_ban_v1 - Copy.pdf"
+   ],
+   "NEW": [
+    "01_QD/tai_lieu_moi.pdf"
+   ],
+   "SUGGEST_LINK": [
+    "03_BC/001_BC_thang_11_v1.docx ~> 03_BC/001_BC_thang_11_v1 (sua).docx"
+   ],
+   "MISSING_FILE": [
+    "03_BC/001_BC_thang_11_v1.docx",
+    "03_BC/002_BC_thang_12_v1.docx"
+   ]
+  },
+  "second_run": {
+   "DUPLICATE": 1,
+   "NEW": 1,
+   "SUGGEST_LINK": 1,
+   "MISSING_FILE": 2
+  },
+  "second_run_hashed": 3
+ },
+ "crash": {
+  "after_log": {
+   "exit": 9,
+   "recover": [
+    [
+     "ROLL_BACK",
+     "01_QD/001_125-QD_Quy_dinh_QC_v1.docx",
+     "09_Luu/001_125-QD_Quy_dinh_QC_v1.docx"
+    ]
+   ],
+   "db_path": "01_QD/001_125-QD_Quy_dinh_QC_v1.docx",
+   "pass": true
+  },
+  "after_move": {
+   "exit": 9,
+   "recover": [
+    [
+     "ROLL_FORWARD",
+     "01_QD/001_125-QD_Quy_dinh_QC_v1.docx",
+     "09_Luu/001_125-QD_Quy_dinh_QC_v1.docx"
+    ]
+   ],
+   "db_path": "09_Luu/001_125-QD_Quy_dinh_QC_v1.docx",
+   "pass": true
+  },
+  "none": {
+   "exit": 0,
+   "recover": [],
+   "db_path": "09_Luu/001_125-QD_Quy_dinh_QC_v1.docx",
+   "pass": true
+  }
+ },
+ "perf": {
+  "files": 50000,
+  "initial_import_hash_s": 0.91,
+  "fast_run_s": 0.36,
+  "fast_run_hashed": 0,
+  "sha256_MB_per_s": 1154.0
+ }
+}

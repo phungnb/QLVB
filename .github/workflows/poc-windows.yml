@@ -1,0 +1,73 @@
+name: PoC Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["poc/**", ".github/workflows/poc-windows.yml"]
+
+jobs:
+  poc:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cài thư viện
+        run: |
+          python -m pip install --upgrade pip
+          pip install sqlcipher3 argon2-cffi cryptography pymupdf pywebview pyinstaller pillow
+      - name: Thông tin máy
+        run: |
+          mkdir reports
+          $wv = Get-ItemProperty -Path 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue
+          $mp = Get-MpComputerStatus -ErrorAction SilentlyContinue
+          @{ os = (Get-CimInstance Win32_OperatingSystem).Caption; webview2 = $wv.pv;
+             defender_realtime = $mp.RealTimeProtectionEnabled; cpu = (Get-CimInstance Win32_Processor).Name } |
+            ConvertTo-Json | Out-File -Encoding utf8 reports/machine.json
+          Get-Content reports/machine.json
+      - name: Chuẩn hóa tiếng Việt
+        run: python -I poc/test_vnnorm.py
+      - name: Reconciler + kill giữa lúc di chuyển (NTFS)
+        run: python -I poc/test_reconciler.py --perf 50000 --out reports/reconciler.json
+      - name: FTS5 50.000 văn bản ~10 KB
+        run: python -I poc/fts_bench.py --docs 50000 --db $env:RUNNER_TEMP\b.db --out reports/fts.json
+      - name: Tesseract + gói tiếng Việt
+        run: |
+          choco install tesseract -y --no-progress
+          New-Item -ItemType Directory -Force tessdata | Out-Null
+          Invoke-WebRequest https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/vie.traineddata -OutFile tessdata/vie.traineddata
+          Invoke-WebRequest https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/osd.traineddata -OutFile tessdata/osd.traineddata
+          python -I poc/win/ocr_test.py --tesseract "C:\Program Files\Tesseract-OCR\tesseract.exe" --tessdata tessdata --out reports/ocr.json
+          $size = (Get-ChildItem "C:\Program Files\Tesseract-OCR" -Recurse | Measure-Object Length -Sum).Sum / 1MB
+          "tesseract_dir_MB=$([math]::Round($size,1))" | Out-File -Append -Encoding utf8 reports/sizes.txt
+      - name: Đóng gói PyInstaller (onedir) và chạy tự kiểm
+        run: |
+          pyinstaller --noconfirm --onedir --name selftest --paths poc --add-data "poc/vnnorm.py;." `
+            --hidden-import sqlcipher3.dbapi2 --collect-all sqlcipher3 poc/win/selftest_app.py
+          .\dist\selftest\selftest.exe --out reports/selftest.json
+          $size = (Get-ChildItem dist\selftest -Recurse | Measure-Object Length -Sum).Sum / 1MB
+          "selftest_onedir_MB=$([math]::Round($size,1))" | Out-File -Append -Encoding utf8 reports/sizes.txt
+          Get-Content reports/sizes.txt
+      - name: Quét Defender lên bản đóng gói
+        continue-on-error: true
+        run: |
+          & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File "$PWD\dist\selftest" -DisableRemediation |
+            Out-File -Encoding utf8 reports/defender.txt
+          Get-Content reports/defender.txt
+      - name: WebView2 có để lại bản rõ trên đĩa không
+        continue-on-error: true
+        run: |
+          python -I poc/win/webview_cache_test.py no-store $env:RUNNER_TEMP reports/webview_nostore.json
+          python -I poc/win/webview_cache_test.py default $env:RUNNER_TEMP reports/webview_default.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: poc-reports
+          path: reports/

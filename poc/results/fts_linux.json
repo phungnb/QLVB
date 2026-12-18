@@ -1,0 +1,103 @@
+{
+ "sqlite": "3.53.1",
+ "python": "3.13.18",
+ "platform": "linux",
+ "queries": {
+  "tu_pho_bien": {
+   "query": "quyết định",
+   "match": "\"quyet\" \"dinh\"",
+   "hits": 50000,
+   "first_ms": 928.7,
+   "top20_snippet_p50_ms": 793.8,
+   "top20_snippet_p95_ms": 952.8,
+   "count_p50_ms": 14.1,
+   "newest_count_top20_snippet_p50_ms": 43.3,
+   "newest_count_top20_snippet_p95_ms": 44.8,
+   "sample": "nh sản công gia điều hợp phòng hợp định lượng chất đồng nghiệm phẩm định. Phòng [quyết] đại dưỡng quyết sản thiết giao điều định nhà động định tạm. Phẩm tra định lượng"
+  },
+  "3_tu_pho_bien": {
+   "query": "hợp đồng gia công thanh toán",
+   "match": "\"hop\" \"dong\" \"gia\" \"cong\" \"thanh\" \"toan\"",
+   "hits": 48241,
+   "first_ms": 640.4,
+   "top20_snippet_p50_ms": 408.4,
+   "top20_snippet_p95_ms": 583.0,
+   "count_p50_ms": 15.0,
+   "newest_count_top20_snippet_p50_ms": 27.5,
+   "newest_count_top20_snippet_p95_ms": 28.8,
+   "sample": "kỹ khắc quyết nghiệm gia hành vị điều gia điều hoạch định định phòng công quyết [hợp] công kỹ. Đồng bộ công việt cung báo quyết quyết kể. Phòng ty đồng quyết bàn quy"
+  },
+  "cum_tu_chinh_xac": {
+   "query": "\"phòng cháy chữa cháy\"",
+   "match": "\"phong chay chua chay\"",
+   "hits": 12268,
+   "first_ms": 153.2,
+   "top20_snippet_p50_ms": 101.5,
+   "top20_snippet_p95_ms": 110.7,
+   "count_p50_ms": 36.8,
+   "newest_count_top20_snippet_p50_ms": 73.9,
+   "newest_count_top20_snippet_p95_ms": 85.7,
+   "sample": "định định cung kỹ bộ quyết động quyết điều đánh dụng. Quyết lượng báo quy quyết [phòng cháy chữa cháy] quyết định toán chất đồng kiểm thanh. Của dự định định bổ điều hành quyết định "
+  },
+  "tu_hiem": {
+   "query": "Mazak",
+   "match": "\"mazak\"",
+   "hits": 12214,
+   "first_ms": 34.9,
+   "top20_snippet_p50_ms": 11.5,
+   "top20_snippet_p95_ms": 14.0,
+   "count_p50_ms": 0.4,
+   "newest_count_top20_snippet_p50_ms": 38.5,
+   "newest_count_top20_snippet_p95_ms": 40.2,
+   "sample": "ách án định quyết quyết quy quyết định. Quyết định cán quý ty công máy tiện cnc [mazak] kỹ công bộ quyết đồng dưỡng ty trưởng định động công quyết. Nhập sản quyết đốc "
+  },
+  "tien_to": {
+   "query": "nghiệm*",
+   "match": "\"nghiem\"*",
+   "hits": 49615,
+   "first_ms": 110.0,
+   "top20_snippet_p50_ms": 52.4,
+   "top20_snippet_p95_ms": 84.3,
+   "count_p50_ms": 4.6,
+   "newest_count_top20_snippet_p50_ms": 18.9,
+   "newest_count_top20_snippet_p95_ms": 23.0,
+   "sample": "m móc điều bị. Khắc quyết hàn điều quyết công thuật quyết định. Phẩm phòng điều [nghiệm] quyết đồng định định hoạch định thông móc tổ. Động cán bàn quyết cháy định định"
+  },
+  "so_hieu": {
+   "query": "125/TB-2026",
+   "match": "\"125/tb-2026\"",
+   "hits": 2,
+   "first_ms": 2.8,
+   "top20_snippet_p50_ms": 1.8,
+   "top20_snippet_p95_ms": 1.9,
+   "count_p50_ms": 0.0,
+   "newest_count_top20_snippet_p50_ms": 1.8,
+   "newest_count_top20_snippet_p95_ms": 2.4,
+   "sample": "Lượng cung cung hành công nhà hợp ty quyết ngày tiến quyết thuật hàn công bộ cán định máy định trị động tư. Cán hợp đồng phục gia công định phòng quyết quyết cầ"
+  },
+  "khong_dau": {
+   "query": "dieu dong can bo",
+   "match": "\"dieu\" \"dong\" \"can\" \"bo\"",
+   "hits": 49996,
+   "first_ms": 1003.7,
+   "top20_snippet_p50_ms": 628.3,
+   "top20_snippet_p95_ms": 767.3,
+   "count_p50_ms": 14.5,
+   "newest_count_top20_snippet_p50_ms": 26.7,
+   "newest_count_top20_snippet_p95_ms": 39.3,
+   "sample": "Thuật quyết [điều] định quyết bằng ty cán quyết cứ định thu kỹ quyết định động quyết. Cấp phòng gi"
+  },
+  "khong_khop": {
+   "query": "xyzabc",
+   "match": "\"xyzabc\"",
+   "hits": 0,
+   "first_ms": 0.6,
+   "top20_snippet_p50_ms": 0.0,
+   "top20_snippet_p95_ms": 0.0,
+   "count_p50_ms": 0.0,
+   "newest_count_top20_snippet_p50_ms": 0.0,
+   "newest_count_top20_snippet_p95_ms": 0.0,
+   "sample": null
+  }
+ }
+}
