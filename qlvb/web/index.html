@@ -27,6 +27,7 @@
       <button data-act="export">Xuất sổ văn bản (.xlsx)</button>
       <button data-act="backup">Sao lưu ngay</button>
       <button data-act="reconcile">Đối soát tệp với kho</button>
+      <button data-act="inbox">Mở thư mục nhận tự động (máy scan)</button>
       <button data-act="rules">Quy tắc tự xếp thư mục</button>
       <button data-act="about">Thông tin</button>
     </div>
@@ -36,6 +37,7 @@
 <div class="layout">
   <nav class="side" aria-label="Thư mục">
     <button id="navPool" class="nav pool"><span>Bể chứa</span><span id="poolBadge" class="badge">0</span></button>
+    <button id="navExp" class="nav warn" hidden><span>Sắp hết hiệu lực (30 ngày)</span><span id="expBadge">0</span></button>
     <div class="side-h">Thư mục <button id="btnNewFolder" class="mini" title="Tạo thư mục cấp gốc" aria-label="Tạo thư mục">+</button></div>
     <div id="tree"></div>
     <div class="side-h">Nhãn</div>

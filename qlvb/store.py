@@ -20,7 +20,10 @@ VALIDITY = {"CON_HIEU_LUC": "Còn hiệu lực", "HET_HIEU_LUC": "Hết hiệu l
 FLOWS = {"DEN": "Đến", "DI": "Đi", "NOI_BO": "Nội bộ"}
 RELATIONS = {"THAY_THE": "Thay thế", "SUA_DOI": "Sửa đổi", "BO_SUNG": "Bổ sung", "BAI_BO": "Bãi bỏ", "LIEN_QUAN": "Liên quan"}
 EDITABLE = ("doc_number", "doc_type", "flow", "doc_date", "summary", "issuer", "signer",
-            "received_no", "received_date", "validity", "notes")
+            "received_no", "received_date", "validity", "notes", "effective_date", "expiry_date")
+DATE_FIELDS = ("doc_date", "received_date", "effective_date", "expiry_date")
+RULE_KINDS = {"NUMBER_CONTAINS": "Số ký hiệu chứa", "KEYWORD": "Có cụm từ", "ANY_WORD": "Có bất kỳ từ nào",
+              "ALL_WORDS": "Có tất cả các từ", "REGEX": "Khớp biểu thức (regex)"}
 MAX_DEPTH = 4
 RELEVANCE_LIMIT = 5000  # trên ngưỡng này, xếp theo liên quan quá chậm (PoC: ~11 µs/kết quả)
 
@@ -439,8 +442,9 @@ class Store:
             raise QlvbError("Trạng thái hiệu lực không hợp lệ")
         if "flow" in fields and fields["flow"] not in FLOWS:
             raise QlvbError("Luồng văn bản không hợp lệ")
-        if "doc_date" in fields and fields["doc_date"] and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fields["doc_date"]):
-            raise QlvbError("Ngày phải có dạng YYYY-MM-DD")
+        for k in DATE_FIELDS:
+            if fields.get(k) and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fields[k]):
+                raise QlvbError("Ngày phải có dạng YYYY-MM-DD")
         if not fields:
             return
         with self.lock:
@@ -454,6 +458,8 @@ class Store:
             if {"doc_number", "summary"} & fields.keys():
                 for i in ids:
                     self.sync_filename(i)
+            if "expiry_date" in fields:
+                self.expire_due()
 
     def sync_filename(self, doc_id):
         """Đổi tên tệp hiện hành theo STT/Số/Trích yếu nếu văn bản đã nằm trong thư mục (không phải Bể chứa)."""
@@ -528,11 +534,16 @@ class Store:
 
     # ------------------------------------------------------------------ quy tắc định tuyến
     def add_rule(self, folder_id, kind, pattern, priority=100):
-        if kind not in ("NUMBER_CONTAINS", "KEYWORD"):
+        if kind not in RULE_KINDS:
             raise QlvbError("Loại quy tắc không hợp lệ")
         pattern = pattern.strip()
         if not pattern:
             raise QlvbError("Mẫu quy tắc trống")
+        if kind == "REGEX":
+            try:
+                re.compile(pattern)
+            except re.error as e:
+                raise QlvbError(f"Biểu thức regex sai: {e}")
         with self.lock, self.tx():
             if self.folder(folder_id)["is_pool"]:
                 raise QlvbError("Không đặt quy tắc vào Bể chứa")
@@ -550,16 +561,128 @@ class Store:
         with self.lock, self.tx():
             self.db.execute("DELETE FROM routing_rules WHERE id=?", (rid,))
 
+    def _rule_text(self, doc):
+        body = self.file_text(doc["current_file_id"])[:5000] if doc.get("current_file_id") else ""
+        raw = " ".join([doc.get("summary") or "", doc.get("doc_type") or "", doc.get("issuer") or "", body])
+        return raw, norm(raw)
+
     def match_rule(self, doc):
         num = norm(doc.get("doc_number") or "")
-        text = norm(" ".join([doc.get("summary") or "", doc.get("doc_type") or ""]))
+        raw = text = None
         for r in self.list_rules():
             p = norm(r["pattern"])
-            if r["kind"] == "NUMBER_CONTAINS" and num and re.search(r"(^|[^a-z0-9])" + re.escape(p) + r"($|[^a-z0-9])", num):
+            k = r["kind"]
+            if k == "NUMBER_CONTAINS":
+                if num and re.search(r"(^|[^a-z0-9])" + re.escape(p) + r"($|[^a-z0-9])", num):
+                    return r
+                continue
+            if raw is None:
+                raw, text = self._rule_text(doc)
+            words = re.findall(r"[\w/\-]+", p)
+            hit = lambda w: re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", text)
+            if k == "KEYWORD" and p and p in text:
                 return r
-            if r["kind"] == "KEYWORD" and p in text:
+            if k == "ANY_WORD" and words and any(hit(w) for w in words):
                 return r
+            if k == "ALL_WORDS" and words and all(hit(w) for w in words):
+                return r
+            if k == "REGEX":
+                try:
+                    if re.search(r["pattern"], raw, re.I) or re.search(r["pattern"], text, re.I):
+                        return r
+                except re.error:
+                    pass
         return None
+
+    # ------------------------------------------------------------------ gợi ý thư mục (học từ văn bản đã xếp)
+    def suggest_folders(self, doc_id, top=3, min_docs=8):
+        """Gợi ý thư mục bằng độ giống TF-IDF với các văn bản đã nằm trong từng thư mục.
+        Chỉ gợi ý (không tự chuyển). Thư mục có ít hơn min_docs văn bản bị bỏ qua vì dễ sai."""
+        import math
+        with self.lock:
+            model = self._suggest_model(min_docs)
+            if not model["folders"]:
+                return []
+            d = self.get_doc(doc_id)
+            vec = self._doc_vec(d, model["idf"])
+        if not vec:
+            return []
+        scores = []
+        for fid, cen in model["folders"].items():
+            dot = sum(w * cen.get(t, 0.0) for t, w in vec.items())
+            scores.append((dot, fid))
+        scores.sort(reverse=True)
+        out = []
+        for sc, fid in scores[:top]:
+            if sc <= 0.05:
+                break
+            f = self.folder(fid)
+            out.append({"folder_id": fid, "name": f["name"], "score": round(sc, 3)})
+        return out
+
+    def _tokens(self, d):
+        body = self.file_text(d["current_file_id"])[:4000] if d.get("current_file_id") else ""
+        meta = " ".join([d.get("doc_number") or "", d.get("doc_type") or "", d.get("summary") or "", d.get("issuer") or ""])
+        toks = re.findall(r"[a-z][a-z0-9]{1,}", norm(meta + " " + meta + " " + body))
+        # cặp từ liền nhau giữ nghĩa tiếng Việt tốt hơn từ đơn ("hop dong", "quyet dinh")
+        return toks + [a + "_" + b for a, b in zip(toks, toks[1:])]
+
+    def _suggest_model(self, min_docs):
+        import math
+        sig = self.q1("""SELECT count(*) AS n, max(updated_at) AS u FROM documents
+                         WHERE is_deleted=0 AND folder_id!=?""", (self.pool_id,))
+        key = (sig["n"], sig["u"], min_docs)
+        if getattr(self, "_sugg_cache", None) and self._sugg_cache[0] == key:
+            return self._sugg_cache[1]
+        rows = self.q("""SELECT d.* FROM documents d JOIN folders f ON f.id=d.folder_id
+                         WHERE d.is_deleted=0 AND f.is_pool=0 ORDER BY d.id DESC LIMIT 5000""")
+        by_folder, df, docs = {}, {}, []
+        for d in rows:
+            tf = {}
+            for t in self._tokens(d):
+                tf[t] = tf.get(t, 0) + 1
+            docs.append((d["folder_id"], tf))
+            for t in tf:
+                df[t] = df.get(t, 0) + 1
+        n = max(1, len(docs))
+        idf = {t: math.log((n + 1) / (c + 1)) + 1 for t, c in df.items()}
+        counts = {}
+        for fid, _ in docs:
+            counts[fid] = counts.get(fid, 0) + 1
+        for fid, tf in docs:
+            if counts[fid] < min_docs:
+                continue
+            cen = by_folder.setdefault(fid, {})
+            for t, c in tf.items():
+                cen[t] = cen.get(t, 0.0) + (1 + math.log(c)) * idf[t]
+        for fid, cen in by_folder.items():
+            nrm = math.sqrt(sum(v * v for v in cen.values())) or 1.0
+            by_folder[fid] = {t: v / nrm for t, v in cen.items()}
+        model = {"idf": idf, "folders": by_folder}
+        self._sugg_cache = (key, model)
+        return model
+
+    def _doc_vec(self, d, idf):
+        import math
+        tf = {}
+        for t in self._tokens(d):
+            if t in idf:
+                tf[t] = tf.get(t, 0) + 1
+        vec = {t: (1 + math.log(c)) * idf[t] for t, c in tf.items()}
+        nrm = math.sqrt(sum(v * v for v in vec.values())) or 1.0
+        return {t: v / nrm for t, v in vec.items()}
+
+    # ------------------------------------------------------------------ hiệu lực theo ngày
+    def expire_due(self, today=None):
+        """Văn bản có ngày hết hiệu lực < hôm nay mà vẫn 'Còn hiệu lực' -> 'Hết hiệu lực'."""
+        today = today or datetime.date.today().isoformat()
+        with self.lock, self.tx():
+            rows = self.q("""SELECT id FROM documents WHERE is_deleted=0 AND validity='CON_HIEU_LUC'
+                             AND expiry_date!='' AND expiry_date IS NOT NULL AND expiry_date < ?""", (today,))
+            for r in rows:
+                self.db.execute("UPDATE documents SET validity='HET_HIEU_LUC', updated_at=? WHERE id=?", (now_iso(), r["id"]))
+                self.audit("AUTO_EXPIRE", r["id"], today=today)
+        return len(rows)
 
     def auto_route(self, doc_id):
         with self.lock:
@@ -718,7 +841,7 @@ class Store:
         return " ".join(out)
 
     def list_docs(self, folder_id=None, q="", sort="new", validity=None, flow=None, year=None, tag=None,
-                  trash=False, recursive=True, limit=200, offset=0, unclassified=False, state=None):
+                  trash=False, recursive=True, limit=200, offset=0, unclassified=False, state=None, expiring_days=None):
         where, args = ["d.is_deleted=?"], [1 if trash else 0]
         if folder_id and not trash:
             ids = self.subfolder_ids(folder_id) if recursive else [folder_id]
@@ -736,8 +859,12 @@ class Store:
             args.append(tag)
         if state:
             where.append("f.state=?"); args.append(state)
+        if expiring_days:
+            today = datetime.date.today()
+            where.append("d.expiry_date!='' AND d.expiry_date>=? AND d.expiry_date<=? AND d.validity='CON_HIEU_LUC'")
+            args += [today.isoformat(), (today + datetime.timedelta(days=int(expiring_days))).isoformat()]
         match = self.to_match(q) if q and q.strip() else ""
-        cols = """d.id, d.stt, d.doc_number, d.doc_type, d.flow, d.doc_date, d.summary, d.issuer, d.validity,
+        cols = """d.id, d.stt, d.doc_number, d.doc_type, d.flow, d.doc_date, d.summary, d.issuer, d.validity, d.expiry_date,
                   d.folder_id, d.updated_at, d.deleted_at, f.ext, f.state AS file_state, f.ocr_status, f.ocr_progress,
                   f.id AS file_id, f.ext_path IS NOT NULL AS is_external"""
         base_from = "documents d LEFT JOIN files f ON f.id=d.current_file_id"
@@ -790,4 +917,8 @@ class Store:
                 "ocr_pending": self.q1("SELECT count(*) AS n FROM files WHERE ocr_status IN ('PENDING','RUNNING')")["n"],
                 "ocr_running": self.q1("SELECT ocr_progress, document_id FROM files WHERE ocr_status='RUNNING' LIMIT 1"),
                 "location_warning": self.location_warning,
+                "expiring": self.q1("""SELECT count(*) AS n FROM documents WHERE is_deleted=0 AND validity='CON_HIEU_LUC'
+                                       AND expiry_date!='' AND expiry_date>=? AND expiry_date<=?""",
+                                    (datetime.date.today().isoformat(),
+                                     (datetime.date.today() + datetime.timedelta(days=30)).isoformat()))["n"],
             }

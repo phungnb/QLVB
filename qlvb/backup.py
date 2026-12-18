@@ -69,7 +69,7 @@ def restore_backup(zip_path, target_root):
 COLUMNS = [("STT", "stt", 11), ("Số, ký hiệu", "doc_number", 18), ("Ngày văn bản", "doc_date", 12),
            ("Loại văn bản", "doc_type", 14), ("Đến/Đi", "flow", 9), ("Số đến", "received_no", 9),
            ("Ngày đến", "received_date", 11), ("Nơi gửi/nhận", "issuer", 22), ("Trích yếu nội dung", "summary", 50),
-           ("Người ký", "signer", 18), ("Hiệu lực", "validity", 13), ("Thư mục", "folder", 20), ("Ghi chú", "notes", 24)]
+           ("Người ký", "signer", 18), ("Hiệu lực", "validity", 13), ("Ngày có hiệu lực", "effective_date", 12), ("Ngày hết hiệu lực", "expiry_date", 12), ("Thư mục", "folder", 20), ("Ghi chú", "notes", 24)]
 
 def export_register(store, out_path, folder_id=None, year=None, flow=None):
     from openpyxl import Workbook
@@ -99,7 +99,7 @@ def export_register(store, out_path, folder_id=None, year=None, flow=None):
             v = r.get(key) or ""
             if key == "validity": v = VALIDITY.get(v, v)
             if key == "flow": v = FLOWS.get(v, v)
-            if key in ("doc_date", "received_date") and len(v) == 10: v = f"{v[8:10]}/{v[5:7]}/{v[0:4]}"
+            if key in ("doc_date", "received_date", "effective_date", "expiry_date") and len(v) == 10: v = f"{v[8:10]}/{v[5:7]}/{v[0:4]}"
             vals.append(v)
         ws.append(vals)
     for row in ws.iter_rows(min_row=4):

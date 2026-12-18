@@ -54,9 +54,13 @@ def main(argv=None):
     store.purge_trash()
     ocr = OcrWorker(store, app_dir())
     ocr.start()
+    from .inbox import InboxWatcher
+    inbox = InboxWatcher(store, on_import=lambda n: ocr.wake.set())
+    inbox.start()
     token = secrets.token_urlsafe(24)
     port = a.port or free_port()
     app = create_app(store, token, ocr)
+    app.state.inbox = inbox
     app.state.allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     def startup_tasks():
@@ -64,6 +68,10 @@ def main(argv=None):
             reconcile.run(store)
         except Exception as e:
             print("Đối soát lỗi:", e)
+        try:
+            store.expire_due()
+        except Exception as e:
+            print("Tự hết hiệu lực lỗi:", e)
         try:
             auto_backup_if_due(store)
         except Exception as e:
@@ -118,6 +126,7 @@ def main(argv=None):
         # private_mode: WebView không giữ cache/cookie xuống đĩa
         webview.start(on_start, private_mode=True, storage_path=os.path.join(root, "data", "webview"))
     ocr.stop()
+    inbox.stop()
     server.should_exit = True
     store.close()
 

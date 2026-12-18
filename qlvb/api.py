@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import backup, reconcile
-from .store import FLOWS, RELATIONS, VALIDITY, QlvbError, Store
+from .store import FLOWS, RELATIONS, RULE_KINDS, VALIDITY, QlvbError, Store
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 NO_STORE = {"Cache-Control": "no-store, max-age=0", "Pragma": "no-cache"}
@@ -163,7 +163,9 @@ def create_app(store: Store, token: str, ocr_worker=None, allowed_hosts=None):
         return {"stats": st, "folders": store.list_folders(), "tags": store.list_tags(), "rules": store.list_rules(),
                 "pool_id": store.pool_id, "jobs": jobs.active(), "root": store.root,
                 "ocr_engine": bool(ocr_worker and ocr_worker.exe),
-                "enums": {"validity": VALIDITY, "flow": FLOWS, "relations": RELATIONS},
+                "enums": {"validity": VALIDITY, "flow": FLOWS, "relations": RELATIONS, "rule_kinds": RULE_KINDS},
+                "inbox": {"path": os.path.join(store.root, "inbox"),
+                          "stats": getattr(getattr(app.state, "inbox", None), "last", None)},
                 "last_reconcile": (store.q1("SELECT value FROM meta WHERE key='last_reconcile'") or {}).get("value")}
 
     @app.get("/api/jobs/{jid}")
@@ -177,14 +179,25 @@ def create_app(store: Store, token: str, ocr_worker=None, allowed_hosts=None):
     @app.get("/api/docs")
     def docs(folder_id: Optional[int] = None, q: str = "", sort: str = "new", validity: Optional[str] = None,
              flow: Optional[str] = None, year: Optional[int] = None, tag: Optional[str] = None, trash: bool = False,
-             unclassified: bool = False, state: Optional[str] = None, offset: int = 0, limit: int = 200):
+             unclassified: bool = False, state: Optional[str] = None, offset: int = 0, limit: int = 200,
+             expiring: Optional[int] = None):
         return store.list_docs(folder_id=folder_id, q=q, sort=sort, validity=validity or None, flow=flow or None,
+                               expiring_days=expiring,
                                year=year, tag=tag or None, trash=trash, unclassified=unclassified, state=state or None,
                                offset=offset, limit=min(limit, 1000))
 
     @app.get("/api/docs/{doc_id}")
     def doc(doc_id: int):
         return store.doc_detail(doc_id)
+
+    @app.get("/api/docs/{doc_id}/suggest")
+    def suggest(doc_id: int):
+        return store.suggest_folders(doc_id)
+
+    @app.post("/api/inbox/open")
+    def inbox_open():
+        p = os.path.join(store.root, "inbox"); os.makedirs(p, exist_ok=True)
+        open_with_os(p); return {"ok": True}
 
     @app.patch("/api/docs")
     def patch(req: Patch):

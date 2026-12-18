@@ -1,7 +1,7 @@
 """Lược đồ SQLite và kết nối. Một tệp data/vault.db, WAL, foreign_keys bật."""
 import sqlite3, threading
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
@@ -82,9 +82,27 @@ def connect(path):
     db.execute("PRAGMA busy_timeout=30000")
     return db
 
+MIGRATIONS = {
+    2: ["ALTER TABLE documents ADD COLUMN effective_date TEXT DEFAULT ''",
+        "ALTER TABLE documents ADD COLUMN expiry_date TEXT DEFAULT ''",
+        "CREATE INDEX IF NOT EXISTS ix_doc_expiry ON documents(expiry_date)"],
+}
+
 def init(db):
     db.executescript(SCHEMA)
-    db.execute("INSERT OR IGNORE INTO meta(key,value) VALUES('schema_version',?)", (str(SCHEMA_VERSION),))
+    db.execute("INSERT OR IGNORE INTO meta(key,value) VALUES('schema_version','1')")
+    cur = int(db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0])
+    cols = {r[1] for r in db.execute("PRAGMA table_info(documents)")}
+    for v in sorted(MIGRATIONS):
+        if v > cur:
+            db.execute("BEGIN IMMEDIATE")
+            for sql in MIGRATIONS[v]:
+                m = sql.split("ADD COLUMN ")
+                if len(m) == 2 and m[1].split()[0] in cols:
+                    continue
+                db.execute(sql)
+            db.execute("UPDATE meta SET value=? WHERE key='schema_version'", (str(v),))
+            db.execute("COMMIT")
 
 class Tx:
     """with Tx(db): ... — BEGIN IMMEDIATE / COMMIT / ROLLBACK, lồng nhau an toàn."""

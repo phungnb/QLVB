@@ -8,6 +8,7 @@ QLVB - PHẦN MỀM QUẢN LÝ VĂN BẢN CHẠY TRÊN MÁY (bản thử nội b
        QLVB_Data\data\      cơ sở dữ liệu vault.db
        QLVB_Data\backups\   sao lưu tự động mỗi ngày (giữ 7 bản)
        QLVB_Data\exports\   sổ văn bản xuất ra .xlsx
+       QLVB_Data\inbox\     thư mục nhận tự động (cho máy scan lưu vào)
    - Đổi máy: chép nguyên thư mục QLVB sang máy mới.
 
 2. DÙNG HẰNG NGÀY
@@ -18,6 +19,15 @@ QLVB - PHẦN MỀM QUẢN LÝ VĂN BẢN CHẠY TRÊN MÁY (bản thử nội b
      Tab sang ô kế, Enter lưu và xuống dòng, Esc hủy.
    - Xếp thư mục: tích chọn nhiều dòng > "Chuyển vào thư mục…". Có thể nhớ quy tắc (ví dụ số ký hiệu
      chứa "QĐ" thì tự vào thư mục Quyết định).
+     Quy tắc (Thêm > Quy tắc tự xếp thư mục) có 5 kiểu: số ký hiệu chứa, có cụm từ, có bất kỳ từ nào,
+     có tất cả các từ (các từ cách nhau dấu phẩy, không phân biệt dấu), và regex.
+   - Gợi ý thư mục: mở một văn bản trong Bể chứa, phần mềm gợi ý thư mục dựa trên các văn bản tương tự
+     đã xếp trước đây (cần thư mục có ít nhất 8 văn bản). Chỉ gợi ý, bấm "Chuyển vào" mới chuyển.
+   - Máy scan: cài máy scan lưu tệp vào QLVB_Data\inbox (Thêm > Mở thư mục nhận tự động). Tệp tự vào
+     Bể chứa sau vài giây và chạy OCR. Tệp trùng chuyển sang inbox\_trung, tệp lỗi sang inbox\_loi.
+   - Thời hạn hiệu lực: nhập "Có hiệu lực từ" và "Hết hiệu lực" ở bảng chi tiết bên phải. Qua ngày hết hạn,
+     văn bản tự chuyển sang "Hết hiệu lực". Mục "Sắp hết hiệu lực (30 ngày)" ở cột trái liệt kê văn bản sắp hết hạn.
+     Sổ văn bản xuất ra có thêm hai cột ngày này.
    - STT cấp một lần khi nạp (dạng 2026-0001), không đổi khi chuyển thư mục hay sửa thông tin.
    - Tìm kiếm: gõ có dấu hoặc không dấu. Mặc định xếp theo ngày mới nhất. Đặt trong ngoặc kép để tìm
      đúng cụm từ, ví dụ "dieu dong".

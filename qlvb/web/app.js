@@ -59,6 +59,8 @@ async function loadState() {
   $("#poolBadge").style.visibility = st.stats.pool ? "visible" : "hidden";
   $("#trashBadge").textContent = st.stats.trash;
   $("#reconBadge").textContent = st.stats.reconcile;
+  $("#expBadge").textContent = st.stats.expiring || 0;
+  $("#navExp").hidden = !st.stats.expiring && S.view.kind !== "expiring";
   $("#navRecon").hidden = !st.stats.reconcile;
   const b = $("#banner");
   if (st.stats.location_warning) { b.textContent = st.stats.location_warning; b.hidden = false; } else b.hidden = true;
@@ -110,6 +112,7 @@ function renderTree() {
   $("#tree").innerHTML = out.join("") || `<div class="muted" style="padding:4px 8px">Chưa có thư mục</div>`;
   $("#navPool").classList.toggle("active", S.view.kind === "pool");
   $("#navTrash").classList.toggle("active", S.view.kind === "trash");
+  $("#navExp").classList.toggle("active", S.view.kind === "expiring");
 }
 
 function renderTags() {
@@ -149,6 +152,7 @@ function viewTitle() {
   if (v.kind === "trash") return "Thùng rác";
   if (v.kind === "folder") return folderMap().get(v.folder_id)?.name || "Thư mục";
   if (v.kind === "tag") return "#" + v.tag;
+  if (v.kind === "expiring") return "Sắp hết hiệu lực trong 30 ngày";
   return S.q ? "Kết quả tìm trong toàn kho" : "Tất cả văn bản";
 }
 
@@ -158,6 +162,7 @@ async function loadRows(append = false) {
   if (v.kind === "folder") p.set("folder_id", v.folder_id);
   if (v.kind === "pool") p.set("folder_id", S.state.pool_id);
   if (v.kind === "trash") p.set("trash", "true");
+  if (v.kind === "expiring") p.set("expiring", 30);
   if (v.tag) p.set("tag", v.tag);
   for (const [k, id] of [["validity", "#fValidity"], ["flow", "#fFlow"], ["year", "#fYear"]]) if ($(id).value) p.set(k, $(id).value);
   const r = await api("/docs?" + p);
@@ -185,7 +190,7 @@ function renderRows() {
       <td class="ed" data-f="doc_date">${esc(fmtDate(r.doc_date))}</td>
       <td class="ed" data-f="summary" title="${esc(r.summary)}">${esc(r.summary)}${snip}</td>
       <td class="ed" data-f="doc_type">${esc(r.doc_type)}</td>
-      <td class="ed" data-f="validity"><span class="pill v-${r.validity}">${esc(E.validity[r.validity] || r.validity)}</span></td>
+      <td class="ed" data-f="validity"><span class="pill v-${r.validity}" ${r.expiry_date ? `title="Hết hiệu lực ngày ${fmtDate(r.expiry_date)}"` : ""}>${r.expiry_date && r.validity === "CON_HIEU_LUC" ? `Đến ${fmtDate(r.expiry_date).slice(0, 5)}` : esc(E.validity[r.validity] || r.validity)}</span></td>
       <td class="${warn ? "st-warn" : "muted"}">${esc(st)}</td></tr>`;
   }).join("");
   const emptyMsg = S.view.kind === "pool" ? "Bể chứa trống. Kéo-thả tệp vào đây hoặc bấm “+ Nạp tệp”."
@@ -278,6 +283,7 @@ async function showDetail(id) {
   $("#detail").innerHTML = `
     <div class="d-head"><div class="ttl">${esc(d.doc_number || d.stt)}</div>
       ${f ? `<button data-a="open">Mở bằng Office</button><button data-a="reveal" title="Hiện trong thư mục">Thư mục</button>` : ""}</div>
+    ${d.folder_id === S.state.pool_id && !trash ? `<div class="sec" id="sugg" style="background:var(--warn-bg)"></div>` : ""}
     <div class="preview">${prev}</div>
     <div class="form" id="dForm">
       <label>STT</label><div>${esc(d.stt)} <span class="muted">· ${esc(d.folder.name)}</span></div>
@@ -290,6 +296,9 @@ async function showDetail(id) {
       <label>Người ký</label>${inp("signer", d.signer)}
       ${d.flow === "DEN" ? `<label>Số đến</label>${inp("received_no", d.received_no)}<label>Ngày đến</label>${inp("received_date", fmtDate(d.received_date), "dd/mm/yyyy")}` : ""}
       <label>Hiệu lực</label>${sel("validity", E.validity, d.validity)}
+      <label>Có hiệu lực từ</label>${inp("effective_date", fmtDate(d.effective_date), "dd/mm/yyyy")}
+      <label>Hết hiệu lực</label><div>${inp("expiry_date", fmtDate(d.expiry_date), "dd/mm/yyyy (trống = không thời hạn)")}
+        <div class="muted" style="font-size:12px">Qua ngày này, văn bản tự chuyển sang “Hết hiệu lực”.</div></div>
       <label>Ghi chú</label><textarea data-k="notes" rows="2">${esc(d.notes)}</textarea>
     </div>
     <div class="sec"><h3>Nhãn</h3><div class="row">${d.tags.map((t) => `<span class="tag">#${esc(t.name)} <button class="link" data-untag="${esc(t.name)}" aria-label="Bỏ nhãn" style="height:auto;padding:0">×</button></span>`).join("")}
@@ -306,17 +315,24 @@ async function showDetail(id) {
       ${f && [".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"].includes(f.ext) ? `<button class="link" data-a="ocr" style="padding:0">Chạy lại OCR</button>` : ""}</div></div>
     <div class="sec"><h3>Lịch sử</h3>${d.history.slice(0, 8).map((h) => `<div class="muted" style="font-size:12px">${esc(h.created_at)} · ${esc(HIST[h.action] || h.action)}</div>`).join("")}</div>
     ${trash ? `<div class="sec"><button data-a="restore">Khôi phục từ thùng rác</button></div>` : ""}`;
+  if ($("#sugg")) api(`/docs/${id}/suggest`).then((r) => {
+    const el = $("#sugg"); if (!el) return;
+    const list = r.suggestions || r;
+    if (!list.length) { el.remove(); return; }
+    el.innerHTML = `<h3>Gợi ý thư mục</h3><div class="muted" style="font-size:12px">Dựa trên văn bản tương tự đã xếp trước đây. Chỉ gợi ý, bạn quyết định.</div>` +
+      list.map((x) => `<div class="list-row"><span class="grow">${esc(x.name)} <span class="muted">· giống ${Math.round(x.score * 100)}%</span></span><button class="link" data-sugg="${x.folder_id}">Chuyển vào</button></div>`).join("");
+  }).catch(() => {});
   if (f && $("#pvText")) api(`/files/${f.id}/text`).then((t) => { const el = $("#pvText"); if (el) el.textContent = t.text || "(Không trích được chữ. Bấm “Mở bằng Office” để xem.)"; });
   // sửa trong form: lưu khi rời ô
   $$("#dForm [data-k]").forEach((el) => {
     const save = async () => {
       let v = el.value.trim(); const k = el.dataset.k;
       try {
-        if (k === "doc_date" || k === "received_date") v = parseDate(v);
+        if (["doc_date", "received_date", "effective_date", "expiry_date"].includes(k)) v = parseDate(v);
         if (v === (d[k] || "")) return;
         await api("/docs", { method: "PATCH", body: { ids: [id], fields: { [k]: v } } });
         d[k] = v; const row = S.rows.find((r) => r.id === id); if (row && k in row) { row[k] = v; renderRows(); }
-        if (k === "flow") showDetail(id);
+        if (k === "flow" || k === "expiry_date") { showDetail(id); if (k === "expiry_date") { loadRows(); loadState(); } }
       } catch (e) { toast(e.message, true); }
     };
     el.addEventListener(el.tagName === "SELECT" ? "change" : "blur", save);
@@ -329,6 +345,7 @@ async function showDetail(id) {
     else if (b.dataset.untag) { await post("/docs/tags", { ids: [id], remove: [b.dataset.untag] }); showDetail(id); loadState(); }
     else if (b.dataset.a === "rel") relationDialog(d);
     else if (b.dataset.unrel) { await api("/relations/" + b.dataset.unrel, { method: "DELETE" }); showDetail(id); }
+    else if (b.dataset.sugg) { await moveDialog([id], +b.dataset.sugg); }
     else if (b.dataset.goto) { await gotoDoc(+b.dataset.goto); }
     else if (b.dataset.cur) { await post(`/docs/${id}/current/${b.dataset.cur}`); showDetail(id); }
     else if (b.dataset.a === "ver") {
@@ -488,9 +505,10 @@ async function rulesDialog() {
   await loadState();
   const m = modal(`<h2>Quy tắc tự xếp thư mục</h2><div class="body">
     <div class="muted">Văn bản mới vào Bể chứa sẽ được chuyển tự động nếu khớp quy tắc (theo thứ tự). Không khớp thì ở lại Bể chứa.</div>
-    <div class="mini-table">${S.state.rules.map((r) => `<div><span class="p">${r.kind === "NUMBER_CONTAINS" ? "Số ký hiệu chứa" : "Trích yếu/loại có từ"} <b>${esc(r.pattern)}</b> → ${esc(r.folder_name)}</span><button data-del="${r.id}">Xóa</button></div>`).join("") || "<div class='muted'>Chưa có quy tắc</div>"}</div>
-    <div class="row"><select id="rk"><option value="NUMBER_CONTAINS">Số ký hiệu chứa</option><option value="KEYWORD">Trích yếu/loại có từ</option></select>
-      <input id="rp" placeholder="QĐ, HĐ, bản vẽ…" style="width:140px"><span>→</span><select id="rf">${folderOptions()}</select><button id="ra" class="primary">Thêm</button></div></div>
+    <div class="muted" style="font-size:12px">“Có bất kỳ từ nào”/“Có tất cả các từ”: các từ cách nhau bằng dấu phẩy, không phân biệt dấu (ví dụ: <i>hợp đồng, phụ lục</i>). Regex dùng cho người rành kỹ thuật, ví dụ <i>^\d+/HĐ-</i>.</div>
+    <div class="mini-table">${S.state.rules.map((r) => `<div><span class="p">${esc(S.state.enums.rule_kinds[r.kind] || r.kind)} <b>${esc(r.pattern)}</b> → ${esc(r.folder_name)}</span><button data-del="${r.id}">Xóa</button></div>`).join("") || "<div class='muted'>Chưa có quy tắc</div>"}</div>
+    <div class="row"><select id="rk">${Object.entries(S.state.enums.rule_kinds).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
+      <input id="rp" placeholder="QĐ, HĐ, bản vẽ…" style="width:160px"><span>→</span><select id="rf">${folderOptions()}</select><button id="ra" class="primary">Thêm</button></div></div>
     <div class="actions"><button id="rc">Đóng</button></div>`);
   $("#rc", m).onclick = closeModal;
   $("#ra", m).onclick = () => guard(async () => { await post("/rules", { folder_id: +$("#rf").value, kind: $("#rk").value, pattern: $("#rp").value }); rulesDialog(); });
@@ -571,12 +589,15 @@ function bind() {
     if (a === "backup") { const j = await post("/backup"); S.jobs.add(j.id); toast("Đang sao lưu…"); }
     if (a === "reconcile") { const j = await post("/reconcile/run"); await waitJob(j.id); await loadState(); reconcileDialog(); }
     if (a === "rules") await rulesDialog();
+    if (a === "inbox") { await post("/inbox/open"); toast("Cài máy scan lưu tệp vào thư mục này, QLVB sẽ tự nạp vào Bể chứa"); }
     if (a === "about") modal(`<h2>QLVB</h2><div class="body"><div>Thư mục dữ liệu: <b>${esc(S.state.root)}</b></div>
       <div>OCR: ${S.state.ocr_engine ? "đã có Tesseract" : "chưa có (tệp scan chưa tìm được theo nội dung)"}</div>
+      <div>Thư mục nhận tự động: <b>${esc(S.state.inbox.path)}</b>${S.state.inbox.stats ? ` <span class="muted">(đã nạp ${S.state.inbox.stats.added || 0}, trùng ${S.state.inbox.stats.duplicate || 0}, lỗi ${S.state.inbox.stats.error || 0})</span>` : ""}</div>
       <div class="muted">Sao chép nguyên thư mục ứng dụng sang máy khác là dùng được ngay. Sao lưu tự động mỗi ngày, giữ 7 bản trong thư mục backups.</div></div>
       <div class="actions"><button class="primary" onclick="closeModal()">Đóng</button></div>`);
   });
   $("#navPool").onclick = () => { clearSearch(); S.view = { kind: "pool" }; S.sel.clear(); renderTree(); loadRows(); };
+  $("#navExp").onclick = () => { clearSearch(); S.view = { kind: "expiring" }; S.sel.clear(); renderTree(); loadRows(); };
   $("#navTrash").onclick = () => { clearSearch(); S.view = { kind: "trash" }; S.sel.clear(); renderTree(); loadRows(); };
   $("#navRecon").onclick = () => guard(reconcileDialog);
   $("#btnNewFolder").onclick = () => guard(async () => { const n = await promptText("Thư mục mới", "Tên thư mục"); if (n) { await post("/folders", { name: n }); loadState(); } });
