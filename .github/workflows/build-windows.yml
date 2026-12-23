@@ -53,12 +53,13 @@ jobs:
       - name: Đóng vai người dùng với QLVB.exe thật (cửa sổ WebView2, hộp thoại Windows, bộ gõ, tệp khóa, máy scan, kéo-thả)
         id: winexe
         continue-on-error: true
+        timeout-minutes: 15
         env:
           QLVB_EXE: ${{ github.workspace }}\dist\QLVB\QLVB.exe
           QLVB_SCREENS: ${{ github.workspace }}\reports\screens
         run: |
           .venv\Scripts\python.exe -m pip install --quiet playwright==1.66.1 pywinauto==0.6.9
-          .venv\Scripts\python.exe -X utf8 -m pytest tests/windows -v -p no:cacheprovider --junitxml=reports/junit-winexe.xml
+          .venv\Scripts\python.exe -X utf8 -m pytest tests/windows -v -p no:cacheprovider -o faulthandler_timeout=150 --junitxml=reports/junit-winexe.xml
       - name: Tóm tắt thử QLVB.exe thật
         if: always()
         continue-on-error: true

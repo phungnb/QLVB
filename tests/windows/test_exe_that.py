@@ -27,6 +27,24 @@ pytestmark = [pytest.mark.winexe,
 SCREENS = Path(os.environ.get("QLVB_SCREENS", "reports/screens"))
 
 
+def with_timeout(fn, sec, what):
+    """Gọi thao tác giao diện Windows trong luồng riêng: treo quá sec giây thì báo lỗi rõ ràng thay vì treo cả lượt chạy."""
+    box = {}
+
+    def run():
+        try:
+            box["v"] = fn()
+        except BaseException as e:  # noqa: BLE001
+            box["e"] = e
+    t = threading.Thread(target=run, daemon=True)
+    t.start(); t.join(sec)
+    if t.is_alive():
+        raise AssertionError(f"Treo quá {sec} giây khi {what}")
+    if "e" in box:
+        raise box["e"]
+    return box.get("v")
+
+
 def _free_port():
     s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close()
     return p
@@ -84,8 +102,9 @@ class RealApp:
             pass
 
     def window(self):
+        # backend win32 (EnumWindows): UIA duyệt cả màn hình có thể treo trên máy CI
         from pywinauto import Desktop
-        return Desktop(backend="uia").window(title_re="QLVB.*")
+        return Desktop(backend="win32").window(title_re="QLVB - .*", class_name_re="WindowsForms.*")
 
     def wait_docs(self, n, q="", timeout=30):
         end = time.time() + timeout
@@ -103,7 +122,7 @@ class RealApp:
             pass
         self.pw.stop()
         try:  # đóng bằng nút X như người dùng
-            self.window().close()
+            with_timeout(lambda: self.window().close(), 20, "đóng cửa sổ QLVB")
             self.proc.wait(timeout=15)
         except Exception:
             self.proc.kill()
@@ -131,8 +150,8 @@ def mau(tmp_path_factory):
 def test_01_cua_so_webview2_mo_duoc(app):
     assert app.page.locator("#title").inner_text() == "Tất cả văn bản"
     assert app.js("!!window.pywebview") or True  # cầu nối có thể nạp chậm
-    w = app.window()
-    assert w.exists(timeout=10), "Không thấy cửa sổ 'QLVB - Quản lý văn bản' trên màn hình"
+    ok = with_timeout(lambda: app.window().exists(timeout=10), 30, "tìm cửa sổ QLVB")
+    assert ok, "Không thấy cửa sổ 'QLVB - Quản lý văn bản' trên màn hình"
     app.shot("01_mo_cua_so")
 
 
@@ -142,12 +161,14 @@ def test_02_nap_tep_qua_hop_thoai_windows_that(app, mau):
     from pywinauto.keyboard import send_keys
     app.page.wait_for_function("window.pywebview && window.pywebview.api && window.pywebview.api.pick_files", timeout=20000)
     app.page.click("#btnImport")
-    dlg = Desktop(backend="uia").window(title_re="Open|Mở")
-    dlg.wait("visible", timeout=20)
+    dlg = Desktop(backend="win32").window(title_re="Open|Mở", class_name="#32770")
+    with_timeout(lambda: dlg.wait("visible", timeout=20), 40, "chờ hộp thoại Open của Windows")
     app.shot("02_hop_thoai_mo_tep")
     names = '"' + '" "'.join(str(mau / n) for n in ("Hop dong thep.docx", "Bao cao CNC.pdf")) + '"'
-    edit = dlg.child_window(auto_id="1148", control_type="Edit")
-    edit.set_edit_text(names)
+    with_timeout(dlg.set_focus, 20, "đưa hộp thoại lên trước")
+    # ô "File name" nhận con trỏ sẵn khi hộp thoại mở: gõ như người dùng
+    send_keys("^a{BACKSPACE}"); send_keys(names, with_spaces=True, pause=0.005, vk_packet=True)
+    time.sleep(0.5)
     send_keys("{ENTER}")
     r = app.wait_docs(2)
     assert r["total"] == 2
@@ -175,7 +196,7 @@ def _edit_cell(app, field):
     row = app.page.locator("#rows tr", has_text="12/HĐ-2024")
     cell = row.locator(f"td[data-f={field}]")
     cell.click(); app.page.wait_for_timeout(300); cell.click(); app.page.wait_for_timeout(300)
-    app.window().set_focus()
+    with_timeout(lambda: app.window().set_focus(), 20, "đưa cửa sổ QLVB lên trước")
     app.page.keyboard.press("Control+A")
 
 
@@ -296,16 +317,23 @@ def test_09_keo_tha_tu_explorer(app, mau):
     before = app.api("/docs?limit=1")["total"]
     ex = subprocess.Popen(["explorer.exe", str(mau)])
     try:
-        win = Desktop(backend="uia").window(title_re=f".*{mau.name}.*", class_name="CabinetWClass")
-        win.wait("visible", timeout=20)
-        win.move_window(0, 0, 700, 600)
-        item = win.child_window(title="Keo tha.docx", control_type="ListItem")
-        item.wait("visible", timeout=10)
+        from pywinauto import Application
+        w32 = Desktop(backend="win32").window(class_name="CabinetWClass")
+        with_timeout(lambda: w32.wait("visible", timeout=20), 40, "chờ cửa sổ Explorer")
+        with_timeout(lambda: w32.move_window(0, 0, 700, 600), 20, "đặt cửa sổ Explorer")
+        hwnd = w32.handle
+        time.sleep(2)
+
+        def find_item():
+            win = Application(backend="uia").connect(handle=hwnd).window(handle=hwnd)
+            it = win.child_window(title="Keo tha.docx", control_type="ListItem")
+            it.wait("visible", timeout=15)
+            return it.rectangle().mid_point()
+        a = with_timeout(find_item, 60, "tìm tệp trong Explorer")
         q = app.window()
-        q.move_window(720, 0, 1180, 900)
+        with_timeout(lambda: q.move_window(720, 0, 1180, 900), 20, "đặt cửa sổ QLVB")
         time.sleep(1)
-        a = item.rectangle().mid_point()
-        b = q.rectangle().mid_point()
+        b = with_timeout(lambda: q.rectangle().mid_point(), 20, "đọc vị trí cửa sổ QLVB")
         mouse.press(coords=(a.x, a.y))
         for i in range(1, 31):  # kéo từ từ để Windows nhận ra thao tác kéo
             mouse.move(coords=(a.x + (b.x - a.x) * i // 30, a.y + (b.y - a.y) * i // 30))
@@ -318,7 +346,7 @@ def test_09_keo_tha_tu_explorer(app, mau):
         assert r["total"] == before + 1
     finally:
         try:
-            Desktop(backend="uia").window(class_name="CabinetWClass").close()
+            with_timeout(lambda: Desktop(backend="win32").window(class_name="CabinetWClass").close(), 20, "đóng Explorer")
         except Exception:
             pass
         ex.kill() if ex.poll() is None else None
