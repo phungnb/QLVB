@@ -5,6 +5,8 @@ from collections import Counter
 
 
 def main(path):
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # console Windows mặc định cp1252 không in được tiếng Việt
     root = ET.parse(path).getroot()
     suites = root.iter("testsuite")
     total = Counter()
