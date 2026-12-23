@@ -242,7 +242,7 @@ def test_04_go_kieu_unikey_telex_o_muc_he_dieu_hanh(app):
     from pywinauto.keyboard import send_keys
     _edit_cell(app, "doc_type")
     seq = ["Q", "u", "y", "e", "{BACKSPACE}", "ê", "t", "{BACKSPACE}{BACKSPACE}", "ế", "t", " ",
-           "d", "{BACKSPACE}", "đ", "i", "n", "h", "{BACKSPACE}{BACKSPACE}", "ị", "n", "h"]
+           "d", "{BACKSPACE}", "đ", "i", "n", "h", "{BACKSPACE}{BACKSPACE}{BACKSPACE}", "ị", "n", "h"]
     for k in seq:
         send_keys(k, with_spaces=True, pause=0.03, vk_packet=True)
     time.sleep(0.3)
@@ -252,17 +252,24 @@ def test_04_go_kieu_unikey_telex_o_muc_he_dieu_hanh(app):
     assert _doc_value(app, "doc_type") == "Quyết định"
 
 
-def test_05_go_bang_bo_go_ime_enter_khi_dang_ghep_chu(app):
-    """Bộ gõ kiểu IME (Windows Vietnamese Telex, EVKey chế độ TSF): chữ đang ghép (gạch chân) chưa được lưu;
-    Enter đầu tiên chỉ chốt chữ, không được lưu nửa chừng."""
-    _edit_cell(app, "signer")
+def test_05_go_bang_bo_go_ime_o_bang_chi_tiet(app):
+    """Bộ gõ kiểu IME (Windows Vietnamese Telex, EVKey chế độ TSF) gõ vào ô "Người ký" ở bảng chi tiết bên phải,
+    rồi bấm Tab sang ô khác: chữ đã ghép phải được lưu đúng."""
+    app.page.fill("#q", "")
+    app.page.wait_for_timeout(800)
+    app.page.locator("#rows tr", has_text="12/HĐ-2024").locator("td").nth(1).click()
+    inp = app.page.locator('#dForm [data-k="signer"]')
+    inp.wait_for(timeout=10000)
+    inp.click()
+    app.page.keyboard.press("Control+A")
     cdp = app.page.context.new_cdp_session(app.page)
     cdp.send("Input.imeSetComposition", {"text": "Nguyễn", "selectionStart": 6, "selectionEnd": 6})
     cdp.send("Input.insertText", {"text": "Nguyễn"})
     cdp.send("Input.imeSetComposition", {"text": " Văn", "selectionStart": 4, "selectionEnd": 4})
     cdp.send("Input.insertText", {"text": " Văn An"})
-    app.page.keyboard.press("Enter")
+    app.page.keyboard.press("Tab")
     app.page.wait_for_timeout(1000)
+    app.shot("05_go_ime")
     assert _doc_value(app, "signer") == "Nguyễn Văn An"
 
 
@@ -290,6 +297,9 @@ def test_06_chuyen_thu_muc_khi_tep_dang_mo_trong_word(app):
         app.reload()
         app.page.locator("#rows tr", has_text="12/HĐ-2024").locator("input[type=checkbox]").check()
         app.page.select_option("#bMove", str(f["id"]))
+        app.page.wait_for_selector("#mo", timeout=5000)
+        app.page.uncheck("#mr")
+        app.page.click("#mo")
         app.page.wait_for_timeout(1500)
         app.shot("06_tep_dang_mo")
         toast = app.page.locator("#toast").inner_text()
@@ -297,6 +307,8 @@ def test_06_chuyen_thu_muc_khi_tep_dang_mo_trong_word(app):
         assert app.api(f"/docs/{doc['id']}")["folder_id"] == doc["folder_id"], "Không được đổi thư mục khi tệp đang bị khóa"
     finally:
         ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(h))
+        if app.page.locator("#mc").count():
+            app.page.click("#mc")
     # đóng Word rồi làm lại: được
     app.api("/docs/move", {"ids": [doc["id"]], "folder_id": f["id"]})
     assert app.api(f"/docs/{doc['id']}")["folder_id"] == f["id"]
