@@ -7,9 +7,12 @@ def make_docx(path, paragraphs):
     xml = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
            + body + "</w:body></w:document>")
+    # ngày giờ cố định trong zip: cùng nội dung thì cùng byte (giờ hiện tại làm hai lần tạo tệp lệch nhau qua mốc 2 giây)
+    fixed = (2024, 1, 1, 0, 0, 0)
     with zipfile.ZipFile(path, "w") as z:
-        z.writestr("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>')
-        z.writestr("word/document.xml", xml)
+        z.writestr(zipfile.ZipInfo("[Content_Types].xml", fixed),
+                   '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>')
+        z.writestr(zipfile.ZipInfo("word/document.xml", fixed), xml)
 
 
 def make_pdf(path, pages):

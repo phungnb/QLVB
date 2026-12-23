@@ -48,7 +48,7 @@ def run(report):
             w.process(f)
             out["steps"]["ocr_text"] = s.file_text(f["id"])[:200]
             out["steps"]["ocr_search"] = s.list_docs(q="dieu dong can bo")["total"]
-        import webview  # noqa: kiểm gói pywebview có trong bản đóng gói
+        import webview  # noqa: F401 (kiểm gói pywebview có trong bản đóng gói)
         out["steps"]["pywebview"] = getattr(webview, "__version__", "ok")
         s.close()
         out["ok"] = out["steps"]["import"] == "ADDED" and out["steps"]["search"] == 1 and out["steps"]["backup_ok"]
