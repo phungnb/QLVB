@@ -189,7 +189,8 @@ def test_02_nap_tep_qua_hop_thoai_windows_that(app, mau):
     """Bấm '+ Nạp tệp' -> hộp thoại Open của Windows -> gõ tên tệp -> Enter, như người dùng."""
     from pywinauto import Desktop
     from pywinauto.keyboard import send_keys
-    app.page.wait_for_function("window.pywebview && window.pywebview.api && window.pywebview.api.pick_files", timeout=20000)
+    app.page.wait_for_function("!!(window.pywebview && window.pywebview.api && window.pywebview.api.pick_files)",
+                              timeout=20000)
     app.page.click("#btnImport")
     dlg = Desktop(backend="win32").window(title_re="Open|Mở", class_name="#32770")
     with_timeout(lambda: dlg.wait("visible", timeout=20), 40, "chờ hộp thoại Open của Windows")
