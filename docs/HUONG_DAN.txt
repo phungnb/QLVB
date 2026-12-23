@@ -29,7 +29,7 @@ QLVB - PHẦN MỀM QUẢN LÝ VĂN BẢN CHẠY TRÊN MÁY (bản thử nội b
      văn bản tự chuyển sang "Hết hiệu lực". Mục "Sắp hết hiệu lực (30 ngày)" ở cột trái liệt kê văn bản sắp hết hạn.
      Sổ văn bản xuất ra có thêm hai cột ngày này.
    - STT cấp một lần khi nạp (dạng 2026-0001), không đổi khi chuyển thư mục hay sửa thông tin.
-   - Tìm kiếm: gõ có dấu hoặc không dấu. Mặc định xếp theo ngày mới nhất. Đặt trong ngoặc kép để tìm
+   - Tìm kiếm: gõ có dấu hoặc không dấu, gõ dở cũng ra ("nghiem th"), gõ một phần số ký hiệu cũng ra ("125"). Mặc định xếp theo ngày mới nhất. Đặt trong ngoặc kép để tìm
      đúng cụm từ, ví dụ "dieu dong".
    - Văn bản thay thế: mở văn bản mới > "Thêm quan hệ" > "thay thế" > chọn văn bản cũ.
      Văn bản cũ tự chuyển sang "Bị thay thế".
@@ -38,7 +38,10 @@ QLVB - PHẦN MỀM QUẢN LÝ VĂN BẢN CHẠY TRÊN MÁY (bản thử nội b
 3. LƯU Ý
    - Có thể mở và sửa tệp bằng Office ngay trong kho. Lần mở phần mềm sau, tệp được đánh dấu
      "Sửa ngoài ứng dụng" và lập chỉ mục lại. Phần mềm không tự tạo phiên bản cho bản sửa này.
-   - Đổi tên hoặc chuyển tệp trong Explorer: phần mềm tự nối lại. Xóa tệp trong Explorer:
+   - Đổi tên, chuyển tệp hoặc đổi tên thư mục trong Explorer: phần mềm tự nối lại; tệp kéo sang thư mục khác thì
+     văn bản chuyển theo. Xóa tệp trong Explorer:
      phần mềm báo "Mất tệp" ở mục "Tệp cần đối soát".
    - OCR (nhận dạng chữ trên bản scan) chạy nền, khoảng 1-3 giây mỗi trang.
+   - Khi gặp lỗi: gửi tệp QLVB_Data\logs\qlvb.log cho người hỗ trợ.
+   - Ngày gõ được nhiều kiểu: 05/03/2026, 5/3/26, 05.03.2026, 05032026.
    - Bản này CHƯA có kho mã hóa cho tài liệu nhạy cảm. Nếu cần, mã hóa cả ổ bằng BitLocker.

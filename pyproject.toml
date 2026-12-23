@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qlvb"
+dynamic = ["version"]
+description = "Phần mềm quản lý văn bản chạy trên máy (offline, không cần máy chủ, không dùng AI)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "python-multipart>=0.0.9",
+    "pypdfium2>=4.30",
+    "openpyxl>=3.1",
+    "pillow>=10",
+    "pywebview>=5.3",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.6", "pyinstaller>=6.10"]
+
+[project.scripts]
+qlvb = "qlvb.desktop.launcher:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "qlvb.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+qlvb = ["web/*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "tests"]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning:fastapi.testclient", "ignore:Using `httpx`"]
+markers = ["e2e: kiểm thử giao diện bằng trình duyệt (cần Playwright + Chromium)"]
+
+[tool.ruff]
+line-length = 120
+src = ["src", "tests"]
+extend-exclude = ["poc"]
+
+[tool.ruff.lint]
+select = ["E9", "F", "B", "I"]
+ignore = ["E401", "E701", "E702", "B008", "B904"]  # B008: mẫu Depends() chuẩn của FastAPI

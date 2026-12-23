@@ -4,6 +4,12 @@ __pycache__/
 *.db-shm
 build/
 dist/
-*.spec
+
 reports/
 tessdata/
+.venv/
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+packaging/tessdata_cache/
+QLVB-portable-win64.zip

@@ -1,0 +1,43 @@
+# Nhật ký thay đổi
+
+## 0.3.0 (23/12/2026)
+
+### Cấu trúc
+- Mã nguồn chuyển sang `src/qlvb/` chia tầng `core / services / workers / api / desktop / web`; `store.py` 924 dòng tách
+  thành 5 phần nghiệp vụ; `api.py` tách thành các nhóm route.
+- `pyproject.toml`, thư viện khóa phiên bản, `scripts/build_windows.ps1` build trọn gói trên máy (CI dùng cùng script).
+- Nhật ký lỗi ghi vào `QLVB_Data/logs/qlvb.log`. Lỗi không mong đợi không còn lộ chi tiết kỹ thuật ra giao diện.
+- 473 ca tình huống người dùng (11 nhóm), 30 ca giao diện thật trên trình duyệt, 17 ca lõi.
+
+### Sửa lỗi (phát hiện qua kiểm thử tình huống)
+- Regex dạng `(a+)+$` trong quy tắc làm treo phần mềm khi nạp tệp: chặn khi tạo và khi chạy.
+- Quét cả ổ chứa thư mục QLVB nạp lại chính sao lưu, sổ đã xuất, nhật ký, thư viện của phần mềm: nay bỏ qua.
+- Xuất sổ Excel: chữ bắt đầu bằng `=`, `+`, `-`, `@` thành công thức chạy được; ký tự điều khiển làm hỏng xuất sổ.
+- Quy tắc "có bất kỳ từ nào: hợp đồng, phụ lục" khớp lẻ từng tiếng ("hợp", "đồng"), xếp nhầm thư mục.
+- Khôi phục tệp từ Recycle Bin vẫn bị báo "Mất tệp".
+- Kéo tệp sang thư mục khác, hoặc đổi tên thư mục ngay trong Explorer: văn bản/thư mục trong phần mềm nay đi theo.
+- Đổi tên thư mục, chuyển, xóa khi tệp đang mở bằng Word: báo "tệp đang mở" thay vì lỗi hệ thống.
+- Ngày không có thật (31/02, tháng 13) được lưu; nay chặn. Giao diện hiểu thêm 5/3/26, 05.03.2026, 05032026.
+- Ngày hết hiệu lực trước ngày có hiệu lực được lưu; nay chặn. Gia hạn văn bản đã tự hết hiệu lực trả lại "Còn hiệu lực".
+- Tìm "125" hoặc "QĐ-CTY" không ra văn bản số "125/QĐ-CTY"; gõ dở "nghiem th" không ra gì; tìm trong Thùng rác không ra gì.
+- Tạo được hai thư mục trùng tên cùng cấp (bấm đúp); đổi tên trùng thư mục khác.
+- Nhãn "DuAnA" và "duana" thành hai nhãn; số đếm nhãn tính cả văn bản đã xóa.
+- Quan hệ thay thế vòng tròn A thay B, B thay A; gỡ quan hệ thay thế không trả lại hiệu lực cho văn bản cũ.
+- Trích yếu/số ký hiệu dán từ Word mang theo xuống dòng, dấu cách thừa.
+- Tệp tên chỉ có đuôi (".docx") không đọc được nội dung.
+- Inbox: tệp rỗng 0 byte thành văn bản rỗng; thư mục con không được dọn; mất thư mục inbox gây lỗi.
+- Đối soát: xử lý sự kiện khi tệp đã bị xóa tiếp, nạp tệp lạ thất bại làm tệp kẹt trong thư mục data, nối lại bằng tệp
+  không tồn tại, thêm phiên bản bằng đường dẫn sai: đều gây lỗi hệ thống, nay báo rõ.
+- Giao diện hiện "[object Object]" hoặc "Lỗi 401" khi dữ liệu sai/phiên hết hạn; nay thông báo tiếng Việt.
+- Máy không có ứng dụng mở tệp: báo rõ thay vì lỗi hệ thống.
+
+### Tính năng nhỏ
+- Cảnh báo trùng số ký hiệu trong bảng chi tiết.
+- Quy tắc trùng lặp không lưu hai lần.
+
+## 0.2.0 (18/12/2026)
+- Ngày có hiệu lực/hết hiệu lực, tự hết hiệu lực, mục sắp hết hạn; thư mục inbox cho máy scan; quy tắc ANY_WORD,
+  ALL_WORDS, REGEX; gợi ý thư mục học từ lịch sử.
+
+## 0.1.0
+- MVP nội bộ.
