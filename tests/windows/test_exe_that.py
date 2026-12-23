@@ -425,18 +425,20 @@ def test_095_mo_pdf_dung_trang_bang_phan_mem_tren_may(app):
     exe = default_app(".pdf")
     app.page.fill("#q", "bao tri")
     app.page.wait_for_timeout(1200)
-    app.page.click("#rows tr .open-btn")
+    with app.page.expect_response(lambda r: "/open" in r.url, timeout=20000) as resp:
+        app.page.click("#rows tr .open-btn")
+    j = resp.value.json()
     app.page.wait_for_timeout(5000)
     app.shot("095_mo_bang_phan_mem_tren_may")
-    toast = app.page.locator("#toast").inner_text()
     name = os.path.basename(exe).lower()
     lines = _cmdlines(os.path.basename(exe)) if exe else ""
-    (SCREENS / "095_mo_tep.txt").write_text(f"pdf mặc định: {exe}\nthông báo: {toast}\n{lines[-3000:]}", "utf-8")
-    assert "Đã mở tệp" in toast, toast
+    hit = [ln for ln in lines.splitlines() if "page=3" in ln or "-page 3" in ln]
+    (SCREENS / "095_mo_tep.txt").write_text(f"pdf mặc định: {exe}\nkết quả: {j}\n" + "\n".join(hit or lines.splitlines()[:5]), "utf-8")
+    assert j.get("ok"), j
     if name in ("msedge.exe", "chrome.exe", "acrobat.exe", "acrord32.exe", "foxitpdfreader.exe", "sumatrapdf.exe"):
-        assert "trang 3" in toast and ("page=3" in lines or "-page 3" in lines), lines[-1500:]
+        assert j["page"] is True and hit, f"{j} / {lines[:1500]}"
     else:
-        assert "hãy tới trang 3" in toast
+        assert j["page"] is False
 
 
 def test_096_mo_word_bang_phan_mem_tren_may(app):
