@@ -79,6 +79,12 @@ def open_window(url, ctx, root):
         except Exception:
             log.exception("Không gắn được kéo-thả")
 
+    # Chỉ dùng cho kiểm thử tự động bản đóng gói (tests/windows): mở cổng gỡ lỗi WebView2 trên 127.0.0.1.
+    # Không bao giờ bật khi người dùng chạy bình thường vì tiến trình khác trên máy có thể điều khiển cửa sổ.
+    dbg = os.environ.get("QLVB_REMOTE_DEBUG_PORT", "")
+    if dbg.isdigit():
+        webview.settings["REMOTE_DEBUGGING_PORT"] = int(dbg)
+        log.warning("Đang bật cổng gỡ lỗi WebView2 %s (chế độ kiểm thử)", dbg)
     # private_mode: WebView không giữ cache/cookie xuống đĩa
     webview.start(on_start, private_mode=True, storage_path=os.path.join(root, "data", "webview"))
 

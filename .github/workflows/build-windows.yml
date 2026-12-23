@@ -61,6 +61,7 @@ jobs:
           .venv\Scripts\python.exe -X utf8 -m pytest tests/windows -v -p no:cacheprovider --junitxml=reports/junit-winexe.xml
       - name: Tóm tắt thử QLVB.exe thật
         if: always()
+        continue-on-error: true
         run: .venv\Scripts\python.exe -I scripts/junit_summary.py reports/junit-winexe.xml >> $env:GITHUB_STEP_SUMMARY
       - name: Lưu ảnh chụp màn hình và báo cáo
         if: always()

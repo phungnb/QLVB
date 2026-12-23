@@ -37,7 +37,7 @@ class RealApp:
         self.root = Path(root)
         self.cdp_port = _free_port()
         env = dict(os.environ)
-        env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"--remote-debugging-port={self.cdp_port}"
+        env["QLVB_REMOTE_DEBUG_PORT"] = str(self.cdp_port)
         self.proc = subprocess.Popen([os.environ["QLVB_EXE"], "--root", str(self.root)], env=env)
         from playwright.sync_api import sync_playwright
         self.pw = sync_playwright().start()
@@ -54,7 +54,10 @@ class RealApp:
                 last = e
             time.sleep(1)
         else:
-            raise AssertionError(f"Cửa sổ QLVB (WebView2) không mở trong 90 giây: {last}")
+            log = self.root / "logs" / "qlvb.log"
+            tail = log.read_text("utf-8", "replace")[-1500:] if log.exists() else "(chưa có nhật ký)"
+            raise AssertionError(f"Cửa sổ QLVB (WebView2) không mở trong 90 giây: {last}\n"
+                                 f"Tiến trình còn chạy: {self.proc.poll() is None}\nNhật ký:\n{tail}")
         self.errors = []
         self.page.on("pageerror", lambda e: self.errors.append(str(e)))
         self.page.wait_for_selector("#rows", state="attached", timeout=30000)
