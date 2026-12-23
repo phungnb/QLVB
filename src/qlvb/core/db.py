@@ -2,6 +2,8 @@
 import sqlite3
 import threading
 
+from .vnnorm import norm
+
 SCHEMA_VERSION = 2
 
 SCHEMA = """
@@ -81,6 +83,7 @@ def connect(path):
     db.execute("PRAGMA synchronous=NORMAL")
     db.execute("PRAGMA foreign_keys=ON")
     db.execute("PRAGMA busy_timeout=30000")
+    db.create_function("vn", 1, lambda v: norm(v) if isinstance(v, str) else "", deterministic=True)
     return db
 
 MIGRATIONS = {

@@ -78,3 +78,22 @@ class ExportReq(BaseModel):
     year: Optional[int] = None
     flow: Optional[str] = None
 
+
+class SearchExportReq(BaseModel):
+    """Cùng tham số với GET /api/docs: xuất đúng những gì đang thấy trong danh sách kết quả."""
+    q: str = ""
+    folder_id: Optional[int] = None
+    validity: str = ""
+    flow: str = ""
+    year: Optional[int] = None
+    tag: str = ""
+    trash: bool = False
+    unclassified: bool = False
+    expiring: Optional[int] = None
+    date_from: str = ""
+    date_to: str = ""
+    doc_type: str = ""
+    issuer: str = ""
+    signer: str = ""
+    ext: str = ""
+

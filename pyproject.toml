@@ -38,7 +38,8 @@ pythonpath = ["src", "tests"]
 testpaths = ["tests"]
 addopts = "-q"
 filterwarnings = ["ignore::DeprecationWarning:fastapi.testclient", "ignore:Using `httpx`"]
-markers = ["e2e: kiểm thử giao diện bằng trình duyệt (cần Playwright + Chromium)"]
+markers = ["e2e: kiểm thử giao diện bằng trình duyệt (cần Playwright + Chromium)",
+           "winexe: đóng vai người dùng với QLVB.exe thật trên Windows (cần QLVB_EXE, pywinauto)"]
 
 [tool.ruff]
 line-length = 120

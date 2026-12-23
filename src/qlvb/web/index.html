@@ -56,7 +56,20 @@
       <select id="fValidity" aria-label="Lọc hiệu lực"><option value="">Mọi hiệu lực</option></select>
       <select id="fFlow" aria-label="Lọc đến/đi"><option value="">Đến/Đi/Nội bộ</option></select>
       <input id="fYear" type="number" min="1980" max="2100" placeholder="Năm" aria-label="Lọc năm" class="year">
+      <button id="btnFilter" aria-expanded="false" aria-controls="adv">Lọc thêm ▾</button>
     </div>
+    <div id="adv" class="adv" hidden>
+      <label>Từ ngày <input id="fFrom" placeholder="dd/mm/yyyy" class="date"></label>
+      <label>Đến ngày <input id="fTo" placeholder="dd/mm/yyyy" class="date"></label>
+      <label>Loại <input id="fType" list="dlType" placeholder="Quyết định…"></label>
+      <label>Nơi gửi/nhận <input id="fIssuer" list="dlIssuer"></label>
+      <label>Người ký <input id="fSigner" list="dlSigner"></label>
+      <label>Dạng tệp <select id="fExt"><option value="">Mọi dạng</option><option value="pdf">PDF</option><option value="word">Word</option><option value="excel">Excel</option><option value="anh">Ảnh/scan</option></select></label>
+      <button id="btnClearFilter" class="link">Xóa lọc</button>
+      <button id="btnSyntax" class="link">Mẹo tìm nhanh</button>
+      <datalist id="dlType"></datalist><datalist id="dlIssuer"></datalist><datalist id="dlSigner"></datalist>
+    </div>
+    <div id="chips" class="chips" hidden></div>
     <div id="batch" class="batch" hidden>
       <span id="batchN"></span>
       <select id="bMove" aria-label="Chuyển vào thư mục"><option value="">Chuyển vào thư mục…</option></select>

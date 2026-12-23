@@ -45,7 +45,7 @@ def _pdf(path):
             if len(t.strip()) < OCR_MIN_CHARS:
                 scan.append(i)
             texts.append(t)
-        return "\n".join(texts), bool(scan), scan
+        return "\f".join(texts), bool(scan), scan  # \f = ngắt trang, để biết từ khóa ở trang nào
     finally:
         pdf.close()
 

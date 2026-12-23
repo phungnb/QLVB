@@ -11,7 +11,7 @@ from ...core.shell import open_with_os
 from ...errors import QlvbError
 from ...services import backup, reconcile
 from ..context import AppContext, get_ctx
-from ..schemas import CommitReq, ExportReq, ImportReq, PathReq, RelinkReq, ResolveReq, ScanReq
+from ..schemas import CommitReq, ExportReq, ImportReq, PathReq, RelinkReq, ResolveReq, ScanReq, SearchExportReq
 
 router = APIRouter(prefix="/api")
 IMPORT_MODES = ("COPY", "MOVE", "LINK")
@@ -99,6 +99,38 @@ def export(req: ExportReq, ctx: AppContext = Depends(get_ctx)):
     os.makedirs(out_dir, exist_ok=True)
     name = "So_van_ban_" + datetime.datetime.now().strftime("%Y%m%d_%H%M%S") + ".xlsx"
     return backup.export_register(ctx.store, os.path.join(out_dir, name), req.folder_id, req.year, req.flow)
+
+
+@router.post("/export/search")
+def export_search(req: SearchExportReq, ctx: AppContext = Depends(get_ctx)):
+    r = ctx.store.list_docs(folder_id=req.folder_id, q=req.q, validity=req.validity or None, flow=req.flow or None,
+                            year=req.year, tag=req.tag or None, trash=req.trash, unclassified=req.unclassified,
+                            expiring_days=req.expiring, date_from=req.date_from, date_to=req.date_to,
+                            doc_type=req.doc_type, issuer=req.issuer, signer=req.signer, ext=req.ext,
+                            limit=backup.SEARCH_EXPORT_LIMIT)
+    if r["query_errors"]:
+        raise QlvbError(r["query_errors"][0])
+    if not r["total"]:
+        raise QlvbError("Không có văn bản nào để xuất")
+    out_dir = os.path.join(ctx.store.root, "exports")
+    os.makedirs(out_dir, exist_ok=True)
+    name = "Ket_qua_tim_" + datetime.datetime.now().strftime("%Y%m%d_%H%M%S") + ".xlsx"
+    res = backup.export_register(ctx.store, os.path.join(out_dir, name), ids=[x["id"] for x in r["rows"]],
+                                 title="KẾT QUẢ TÌM VĂN BẢN", subtitle=_describe(req, r),
+                                 snippets={x["id"]: x for x in r["rows"]} if r["text"] else None)
+    res["total"] = r["total"]
+    return res
+
+
+def _describe(req, r):
+    parts = [f"Từ khóa: {r['text']}"] if r["text"] else []
+    for f in r["filters"]:
+        v = f["value"]
+        if f["key"] in ("date_from", "date_to") and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+            v = f"{v[8:10]}/{v[5:7]}/{v[0:4]}"
+        parts.append(f"{f['label']}: {v}")
+    parts.append(f"Xuất lúc {datetime.datetime.now().strftime('%d/%m/%Y %H:%M')}")
+    return " · ".join(parts)
 
 
 @router.post("/reveal_path")

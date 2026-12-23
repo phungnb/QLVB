@@ -95,35 +95,65 @@ def _safe_cell(v):
     return v
 
 
-def export_register(store, out_path, folder_id=None, year=None, flow=None):
+SEARCH_EXPORT_LIMIT = 20000
+
+
+def _fmt(key, v):
+    if key == "validity": return VALIDITY.get(v, v)
+    if key == "flow": return FLOWS.get(v, v)
+    if key in ("doc_date", "received_date", "effective_date", "expiry_date") and len(v) == 10:
+        return f"{v[8:10]}/{v[5:7]}/{v[0:4]}"
+    return v
+
+
+def export_register(store, out_path, folder_id=None, year=None, flow=None, ids=None, title=None, subtitle="",
+                    snippets=None):
+    """Xuất sổ văn bản. ids: chỉ xuất các văn bản này, giữ đúng thứ tự (dùng cho xuất kết quả tìm kiếm);
+    snippets: {id: {"snippet", "snippet_page"}} thêm cột trích đoạn có từ khóa."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font
-    where, args = ["d.is_deleted=0"], []
-    if folder_id:
-        ids = store.subfolder_ids(folder_id)
-        where.append(f"d.folder_id IN ({','.join('?' * len(ids))})"); args += ids
-    if year:
-        where.append("substr(d.doc_date,1,4)=?"); args.append(str(year))
-    if flow:
-        where.append("d.flow=?"); args.append(flow)
-    with store.lock:
-        rows = store.q(f"""SELECT d.*, fo.name AS folder FROM documents d JOIN folders fo ON fo.id=d.folder_id
-                           WHERE {' AND '.join(where)} ORDER BY d.stt""", args)
-    wb = Workbook(); ws = wb.active; ws.title = "So van ban"
-    title = "SỔ ĐĂNG KÝ VĂN BẢN" + (f" {FLOWS.get(flow, '').upper()}" if flow else "") + (f" NĂM {year}" if year else "")
+    where, args = ["d.is_deleted=0"] if ids is None else [], []
+    if ids is not None:
+        rows = []
+        with store.lock:
+            for i in range(0, len(ids), 500):
+                chunk = ids[i:i + 500]
+                rows += store.q(f"""SELECT d.*, fo.name AS folder FROM documents d JOIN folders fo ON fo.id=d.folder_id
+                                    WHERE d.id IN ({','.join('?' * len(chunk))})""", chunk)
+        pos = {x: n for n, x in enumerate(ids)}
+        rows.sort(key=lambda r: pos[r["id"]])
+    else:
+        if folder_id:
+            fids = store.subfolder_ids(folder_id)
+            where.append(f"d.folder_id IN ({','.join('?' * len(fids))})"); args += fids
+        if year:
+            where.append("substr(d.doc_date,1,4)=?"); args.append(str(year))
+        if flow:
+            where.append("d.flow=?"); args.append(flow)
+        with store.lock:
+            rows = store.q(f"""SELECT d.*, fo.name AS folder FROM documents d JOIN folders fo ON fo.id=d.folder_id
+                               WHERE {' AND '.join(where)} ORDER BY d.stt""", args)
+    cols = list(COLUMNS)
+    if snippets:
+        cols += [("Trang", "_page", 7), ("Đoạn có từ khóa", "_snip", 60)]
+    wb = Workbook(); ws = wb.active; ws.title = "So van ban" if ids is None else "Ket qua tim"
+    if not title:
+        title = "SỔ ĐĂNG KÝ VĂN BẢN" + (f" {FLOWS.get(flow, '').upper()}" if flow else "") + (f" NĂM {year}" if year else "")
     ws.append([title]); ws["A1"].font = Font(bold=True, size=14)
-    ws.append([])
-    ws.append([c[0] for c in COLUMNS])
-    for i, c in enumerate(COLUMNS, 1):
+    ws.append([_safe_cell(subtitle)] if subtitle else [])
+    ws.append([c[0] for c in cols])
+    for i, c in enumerate(cols, 1):
         ws.cell(row=3, column=i).font = Font(bold=True)
         ws.column_dimensions[ws.cell(row=3, column=i).column_letter].width = c[2]
     for r in rows:
         vals = []
-        for _, key, _ in COLUMNS:
-            v = r.get(key) or ""
-            if key == "validity": v = VALIDITY.get(v, v)
-            if key == "flow": v = FLOWS.get(v, v)
-            if key in ("doc_date", "received_date", "effective_date", "expiry_date") and len(v) == 10: v = f"{v[8:10]}/{v[5:7]}/{v[0:4]}"
+        for _, key, _ in cols:
+            if key == "_page":
+                v = (snippets.get(r["id"]) or {}).get("snippet_page") or ""
+            elif key == "_snip":
+                v = ((snippets.get(r["id"]) or {}).get("snippet") or "").replace("[[", "").replace("]]", "")
+            else:
+                v = _fmt(key, r.get(key) or "")
             vals.append(_safe_cell(v))
         ws.append(vals)
     for row in ws.iter_rows(min_row=4):
@@ -132,6 +162,8 @@ def export_register(store, out_path, folder_id=None, year=None, flow=None):
     ws.freeze_panes = "A4"
     wb.save(out_path)
     return {"path": out_path, "rows": len(rows)}
+
+
 def auto_backup_if_due(store, keep=7, hours=24):
     """Sao lưu tự động: tối đa một lần mỗi 24 giờ, giữ 7 bản gần nhất."""
     d = os.path.join(store.root, "backups")

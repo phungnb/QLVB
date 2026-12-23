@@ -76,6 +76,8 @@ async function loadState() {
   $("#ocrStatus").textContent = !st.ocr_engine && st.stats.ocr_pending ? "Chưa cài OCR: tệp scan chưa tìm được theo nội dung"
     : st.stats.ocr_pending ? `OCR nền: ${st.stats.ocr_pending} tệp chờ${o ? ` · đang chạy trang ${o.ocr_progress || "…"}` : ""}` : "";
   renderTree(); renderTags(); fillSelects();
+  for (const [id, k] of [["#dlType", "doc_type"], ["#dlIssuer", "issuer"], ["#dlSigner", "signer"]])
+    $(id).innerHTML = ((st.common || {})[k] || []).map((v) => `<option value="${esc(v)}">`).join("");
   // tác vụ nền xong thì tải lại danh sách
   for (const j of st.jobs) {
     if (S.jobs.has(j.id) && j.status !== "RUNNING") { S.jobs.delete(j.id); onJobDone(j); }
@@ -164,16 +166,45 @@ function viewTitle() {
   return S.q ? "Kết quả tìm trong toàn kho" : "Tất cả văn bản";
 }
 
+const ADV = [["date_from", "#fFrom"], ["date_to", "#fTo"], ["doc_type", "#fType"], ["issuer", "#fIssuer"], ["signer", "#fSigner"], ["ext", "#fExt"]];
+const advActive = () => ADV.some(([, id]) => $(id).value.trim());
+
+// tham số tìm/lọc hiện tại, dùng chung cho danh sách và cho "Xuất kết quả"
+function queryParams() {
+  const v = S.view, p = { q: S.q };
+  if (v.kind === "folder") p.folder_id = v.folder_id;
+  if (v.kind === "pool") p.folder_id = S.state.pool_id;
+  if (v.kind === "trash") p.trash = true;
+  if (v.kind === "expiring") p.expiring = 30;
+  if (v.tag) p.tag = v.tag;
+  for (const [k, id] of [["validity", "#fValidity"], ["flow", "#fFlow"], ["year", "#fYear"], ...ADV]) {
+    let val = $(id).value.trim();
+    if (!val) continue;
+    if (k === "date_from" || k === "date_to") { try { val = parseDate(val); } catch { /* để máy chủ báo lỗi bằng lời */ } }
+    p[k] = val;
+  }
+  return p;
+}
+
+function renderChips(r) {
+  const el = $("#chips");
+  const chips = (r.filters || []).filter((f) => f.key !== "tag" || !S.view.tag).map((f) => {
+    let v = f.value; if (/^\d{4}-\d{2}-\d{2}$/.test(v)) v = fmtDate(v);
+    return `<span class="chip">${esc(f.label)}: ${esc(v)}</span>`;
+  });
+  if (r.text && (r.filters || []).length) chips.unshift(`<span class="chip">Từ khóa: ${esc(r.text)}</span>`);
+  chips.push(...(r.query_errors || []).map((e) => `<span class="chip err">${esc(e)}</span>`));
+  const show = !!(S.q || advActive());
+  el.hidden = !show;
+  if (show) el.innerHTML = chips.join("") + `<span class="grow"></span>` +
+    (r.total ? `<button id="btnExportHits" class="link">Xuất ${r.total.toLocaleString("vi-VN")} kết quả ra Excel</button>` : "");
+}
+
 async function loadRows(append = false) {
-  const v = S.view;
-  const p = new URLSearchParams({ q: S.q, sort: S.sort, offset: append ? S.offset : 0, limit: 200 });
-  if (v.kind === "folder") p.set("folder_id", v.folder_id);
-  if (v.kind === "pool") p.set("folder_id", S.state.pool_id);
-  if (v.kind === "trash") p.set("trash", "true");
-  if (v.kind === "expiring") p.set("expiring", 30);
-  if (v.tag) p.set("tag", v.tag);
-  for (const [k, id] of [["validity", "#fValidity"], ["flow", "#fFlow"], ["year", "#fYear"]]) if ($(id).value) p.set(k, $(id).value);
+  const p = new URLSearchParams({ ...queryParams(), sort: S.sort, offset: append ? S.offset : 0, limit: 200 });
   const r = await api("/docs?" + p);
+  S.text = r.text || "";
+  renderChips(r);
   S.rows = append ? S.rows.concat(r.rows) : r.rows;
   S.total = r.total; S.offset = S.rows.length;
   if (!append) S.sel = new Set([...S.sel].filter((id) => S.rows.some((x) => x.id === id)));
@@ -190,7 +221,7 @@ function renderRows() {
   const tb = $("#rows");
   tb.innerHTML = S.rows.map((r) => {
     const [st, warn] = fileState(r);
-    const snip = r.snippet ? `<span class="snip">${esc(r.snippet).replace(/\[\[/g, "<b>").replace(/\]\]/g, "</b>")}</span>` : "";
+    const snip = r.snippet ? `<span class="snip">${r.snippet_page ? `<span class="pg">Tr. ${r.snippet_page}</span>` : ""}${esc(r.snippet).replace(/\[\[/g, "<b>").replace(/\]\]/g, "</b>")}</span>` : "";
     return `<tr data-id="${r.id}" class="${S.sel.has(r.id) ? "sel" : ""}${S.cur === r.id ? " cur" : ""}${snip ? " has-snip" : ""}">
       <td class="c-chk"><input type="checkbox" data-chk="${r.id}" ${S.sel.has(r.id) ? "checked" : ""} aria-label="Chọn ${esc(r.stt)}"></td>
       <td class="muted">${esc(r.stt)}</td>
@@ -268,6 +299,69 @@ function startEdit(td) {
   if (f === "validity") input.addEventListener("change", () => finish(true));
 }
 
+// ------------------------------------------------------------------ vị trí từ khóa trong tệp
+// bỏ dấu giữ nguyên độ dài (giống vnnorm.fold phía máy chủ) để vị trí khớp trên chữ gốc
+const foldVN = (s) => s.normalize("NFC").replace(/[đĐ]/g, "d").split("").map((c) => {
+  const b = c.normalize("NFD")[0]; return b.toLowerCase().length === 1 ? b.toLowerCase() : c;
+}).join("");
+
+function termRegex(terms) {
+  const esc2 = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const parts = [...new Set(terms)].filter(Boolean).sort((a, b) => b.length - a.length).map((t) => t.split(/\s+/).map(esc2).join("\\s+"));
+  return parts.length ? new RegExp("(?<![a-z0-9])(?:" + parts.join("|") + ")", "g") : null;
+}
+
+function markText(el, text, terms) {
+  const rx = termRegex(terms); if (!rx) return;
+  const src = text.normalize("NFC"), folded = foldVN(src);
+  let html = "", last = 0, m, n = 0;
+  while ((m = rx.exec(folded)) && n < 2000) {
+    html += esc(src.slice(last, m.index)) + `<mark>${esc(src.slice(m.index, m.index + m[0].length))}</mark>`;
+    last = m.index + m[0].length; n++;
+  }
+  if (!n) return;
+  el.innerHTML = html + esc(src.slice(last));
+}
+
+function renderHits(h, f, raw) {
+  const sec = $("#hitsSec"); if (!sec) return;
+  if (!h.total) { sec.innerHTML = `<h3>Vị trí có từ khóa</h3><div class="muted">Từ khóa nằm ở thông tin văn bản (số, trích yếu, nhãn…), không có trong nội dung tệp.</div>`; return; }
+  const more = h.total > h.hits.length ? ` (hiện ${h.hits.length} vị trí đầu)` : "";
+  sec.innerHTML = `<h3>Từ khóa xuất hiện ${h.total} lần${more}</h3><div class="hits">` + h.hits.map((x, i) =>
+    `<button data-hit="${i}" ${x.page ? `data-page="${x.page}"` : ""}>${x.page ? `<b style="background:none">Trang ${x.page}:</b> ` : ""}${esc(x.text).replace(/\[\[/g, "<b>").replace(/\]\]/g, "</b>")}</button>`).join("") + `</div>` +
+    (f.ext === ".pdf" && !h.paged ? `<div class="muted" style="font-size:12px">Tệp scan nạp trước bản này chưa có số trang. Bấm “Chạy lại OCR” để có.</div>` : "");
+  sec.querySelectorAll("[data-hit]").forEach((b) => b.onclick = () => {
+    sec.querySelectorAll(".on").forEach((x) => x.classList.remove("on")); b.classList.add("on");
+    const ifr = $("#detail .preview iframe");
+    if (ifr && b.dataset.page) { ifr.src = `${raw}&p=${b.dataset.page}#page=${b.dataset.page}&toolbar=1&view=FitH&search=${encodeURIComponent(h.terms[0] || "")}`; return; }
+    const marks = $$("#pvText mark"), mk = marks[+b.dataset.hit];
+    if (mk) { marks.forEach((x) => x.classList.remove("on")); mk.classList.add("on"); mk.scrollIntoView({ block: "center" }); }
+  });
+}
+
+const SYNTAX = `<h2>Mẹo tìm nhanh</h2><div class="body">
+  <p>Gõ thẳng vào ô tìm kiếm, kết hợp được với từ khóa thường. Gõ có dấu hay không dấu đều được.</p>
+  <table class="syntax">
+    <tr><td><code>"hợp đồng lao động"</code></td><td>Tìm đúng cụm từ, các chữ đứng liền nhau</td></tr>
+    <tr><td><code>loai:"quyết định"</code></td><td>Loại văn bản có chứa “quyết định”</td></tr>
+    <tr><td><code>so:125</code></td><td>Số, ký hiệu có chứa 125</td></tr>
+    <tr><td><code>noigui:"sở tài chính"</code></td><td>Nơi gửi/nhận</td></tr>
+    <tr><td><code>ky:"nguyễn văn a"</code></td><td>Người ký</td></tr>
+    <tr><td><code>tu:01/2024 den:06/2024</code></td><td>Ngày văn bản từ 01/01/2024 đến 30/06/2024 (gõ 15/03/2024, 03/2024 hoặc 2024)</td></tr>
+    <tr><td><code>nam:2024</code></td><td>Năm của ngày văn bản</td></tr>
+    <tr><td><code>duoi:pdf</code></td><td>Dạng tệp: pdf, word, excel, anh</td></tr>
+    <tr><td><code>nhan:gấp</code></td><td>Có nhãn #gấp</td></tr>
+  </table>
+  <p>Ví dụ: <code>thanh lý loai:"hợp đồng" tu:2023 duoi:pdf</code></p>
+  <p class="muted">Bấm vào một văn bản trong kết quả: ô “Vị trí có từ khóa” liệt kê từng chỗ xuất hiện. Với PDF, bấm để nhảy tới đúng trang.</p>
+</div><div class="actions"><button id="sxClose" class="primary">Đóng</button></div>`;
+
+async function exportHits() {
+  const r = await post("/export/search", queryParams());
+  toast(`Đã xuất ${r.rows.toLocaleString("vi-VN")} văn bản ra ${r.path}` + (r.total > r.rows ? ` (giới hạn ${r.rows.toLocaleString("vi-VN")} dòng)` : ""));
+  await post("/reveal_path", { path: r.path }).catch(() => {});
+}
+
 // ------------------------------------------------------------------ chi tiết
 function selectCur(id) {
   S.cur = id;
@@ -293,6 +387,7 @@ async function showDetail(id) {
       ${f ? `<button data-a="open">Mở bằng Office</button><button data-a="reveal" title="Hiện trong thư mục">Thư mục</button>` : ""}</div>
     ${d.folder_id === S.state.pool_id && !trash ? `<div class="sec" id="sugg" style="background:var(--warn-bg)"></div>` : ""}
     <div class="preview">${prev}</div>
+    ${S.text && f ? `<div class="sec" id="hitsSec"><h3>Vị trí có từ khóa</h3><div class="muted">Đang tìm…</div></div>` : ""}
     <div class="form" id="dForm">
       <label>STT</label><div>${esc(d.stt)} <span class="muted">· ${esc(d.folder.name)}</span></div>
       <label>Số, ký hiệu</label><div>${inp("doc_number", d.doc_number, "125/QĐ-CTY")}
@@ -331,7 +426,13 @@ async function showDetail(id) {
     el.innerHTML = `<h3>Gợi ý thư mục</h3><div class="muted" style="font-size:12px">Dựa trên văn bản tương tự đã xếp trước đây. Chỉ gợi ý, bạn quyết định.</div>` +
       list.map((x) => `<div class="list-row"><span class="grow">${esc(x.name)} <span class="muted">· giống ${Math.round(x.score * 100)}%</span></span><button class="link" data-sugg="${x.folder_id}">Chuyển vào</button></div>`).join("");
   }).catch(() => {});
-  if (f && $("#pvText")) api(`/files/${f.id}/text`).then((t) => { const el = $("#pvText"); if (el) el.textContent = t.text || "(Không trích được chữ. Bấm “Mở bằng Office” để xem.)"; });
+  const hitsP = S.text && f ? api(`/docs/${id}/hits?` + new URLSearchParams({ q: S.q })).catch(() => null) : Promise.resolve(null);
+  if (f && $("#pvText")) api(`/files/${f.id}/text`).then(async (t) => {
+    const el = $("#pvText"); if (!el) return;
+    el.textContent = t.text || "(Không trích được chữ. Bấm “Mở bằng Office” để xem.)";
+    const h = await hitsP; if (h && h.terms.length && $("#pvText") === el) markText(el, t.text || "", h.terms);
+  });
+  hitsP.then((h) => { if (h && S.cur === id) renderHits(h, f, raw); });
   // sửa trong form: lưu khi rời ô
   $$("#dForm [data-k]").forEach((el) => {
     const save = async () => {
@@ -586,7 +687,16 @@ function bind() {
   const clearSearch = () => { if (S.q) { S.q = ""; $("#q").value = ""; } };
   $("#sortNew").onclick = () => { S.sort = "new"; $("#sortNew").classList.add("on"); $("#sortRel").classList.remove("on"); loadRows(); };
   $("#sortRel").onclick = () => { S.sort = "rel"; $("#sortRel").classList.add("on"); $("#sortNew").classList.remove("on"); loadRows(); };
-  ["#fValidity", "#fFlow", "#fYear"].forEach((id) => $(id).addEventListener("change", () => loadRows()));
+  ["#fValidity", "#fFlow", "#fYear", "#fExt"].forEach((id) => $(id).addEventListener("change", () => loadRows()));
+  let at;
+  ["#fFrom", "#fTo", "#fType", "#fIssuer", "#fSigner"].forEach((id) => {
+    $(id).addEventListener("input", () => { clearTimeout(at); at = setTimeout(() => loadRows(), 350); });
+    $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") { clearTimeout(at); loadRows(); } });
+  });
+  $("#btnFilter").onclick = () => { const a = $("#adv"); a.hidden = !a.hidden; $("#btnFilter").setAttribute("aria-expanded", String(!a.hidden)); if (!a.hidden) $("#fFrom").focus(); };
+  $("#btnClearFilter").onclick = () => { ADV.forEach(([, id]) => ($(id).value = "")); loadRows(); };
+  $("#btnSyntax").onclick = () => { const m = modal(SYNTAX); $("#sxClose", m).onclick = closeModal; };
+  $("#chips").onclick = (e) => { if (e.target.id === "btnExportHits") guard(exportHits); };
   $("#btnImport").onclick = () => guard(importFiles);
   $("#uploadInput").onchange = (e) => guard(async () => { await uploadFiles(e.target.files); e.target.value = ""; });
   $("#btnScan").onclick = () => guard(scanDialog);

@@ -50,6 +50,25 @@ jobs:
         run: |
           .venv\Scripts\python.exe -X utf8 -m pytest -m "not e2e" -rs --junitxml=reports/junit-win.xml
           .venv\Scripts\python.exe -I scripts/junit_summary.py reports/junit-win.xml
+      - name: Đóng vai người dùng với QLVB.exe thật (cửa sổ WebView2, hộp thoại Windows, bộ gõ, tệp khóa, máy scan, kéo-thả)
+        id: winexe
+        continue-on-error: true
+        env:
+          QLVB_EXE: ${{ github.workspace }}\dist\QLVB\QLVB.exe
+          QLVB_SCREENS: ${{ github.workspace }}\reports\screens
+        run: |
+          .venv\Scripts\python.exe -m pip install --quiet playwright==1.66.1 pywinauto==0.6.9
+          .venv\Scripts\python.exe -X utf8 -m pytest tests/windows -v -p no:cacheprovider --junitxml=reports/junit-winexe.xml
+      - name: Tóm tắt thử QLVB.exe thật
+        if: always()
+        run: .venv\Scripts\python.exe -I scripts/junit_summary.py reports/junit-winexe.xml >> $env:GITHUB_STEP_SUMMARY
+      - name: Lưu ảnh chụp màn hình và báo cáo
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: thu-tren-windows
+          path: reports/
+          if-no-files-found: warn
       - name: Quét Defender
         continue-on-error: true
         run: |

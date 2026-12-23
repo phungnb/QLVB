@@ -13,11 +13,19 @@ router = APIRouter(prefix="/api")
 def docs(folder_id: Optional[int] = None, q: str = "", sort: str = "new", validity: Optional[str] = None,
          flow: Optional[str] = None, year: Optional[int] = None, tag: Optional[str] = None, trash: bool = False,
          unclassified: bool = False, state: Optional[str] = None, offset: int = 0, limit: int = 200,
-         expiring: Optional[int] = None, ctx: AppContext = Depends(get_ctx)):
+         expiring: Optional[int] = None, date_from: str = "", date_to: str = "", doc_type: str = "",
+         issuer: str = "", signer: str = "", ext: str = "", ctx: AppContext = Depends(get_ctx)):
     return ctx.store.list_docs(folder_id=folder_id, q=q, sort=sort, validity=validity or None, flow=flow or None,
                                expiring_days=expiring, year=year, tag=tag or None, trash=trash,
                                unclassified=unclassified, state=state or None,
-                               offset=max(offset, 0), limit=max(1, min(limit, 1000)))
+                               date_from=date_from, date_to=date_to, doc_type=doc_type, issuer=issuer,
+                               signer=signer, ext=ext, offset=max(offset, 0), limit=max(1, min(limit, 1000)))
+
+
+@router.get("/docs/{doc_id}/hits")
+def hits(doc_id: int, q: str = "", ctx: AppContext = Depends(get_ctx)):
+    """Mọi vị trí từ khóa trong tệp của văn bản (kèm số trang PDF) để nhảy thẳng tới chỗ cần đọc."""
+    return ctx.store.hits(doc_id, q)
 
 
 @router.get("/docs/{doc_id}")

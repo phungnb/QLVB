@@ -96,7 +96,7 @@ class OcrWorker(threading.Thread):
                     with s.lock, s.tx():
                         s.db.execute("UPDATE files SET ocr_progress=? WHERE id=?", (f"{i + 1}/{n}", f["id"]))
                 pdf.close()
-                text = "\n".join(parts)
+                text = "\f".join(parts)  # \f = ngắt trang
             else:
                 text = self._ocr_image(path)
             with s.lock, s.tx():

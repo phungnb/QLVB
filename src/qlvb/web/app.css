@@ -119,3 +119,19 @@ tr.has-snip td{height:52px}
 .progress i{display:block;height:100%;background:var(--accent)}
 @media (max-width:1200px){.right{width:340px}}
 .warn-line{color:var(--red);font-size:12px;margin-top:2px}
+
+.adv{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:6px 12px;border-bottom:1px solid var(--line);background:#FAFAF7;font-size:13px}
+.adv label{display:flex;align-items:center;gap:4px}
+.adv input{width:150px}
+.adv input.date{width:105px}
+.chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 12px;border-bottom:1px solid var(--line);font-size:12px}
+.chip{background:#EEF3FB;border:1px solid #CBD8EE;border-radius:10px;padding:1px 8px}
+.chip.err{background:var(--warn-bg);border-color:#E8C97A;color:var(--red)}
+td .snip .pg{color:var(--ink);font-weight:600;margin-right:4px}
+.hits{max-height:180px;overflow:auto}
+.hits button{display:block;width:100%;text-align:left;height:auto;padding:3px 4px;font-size:12px;border:0;border-bottom:1px solid var(--line);background:none;white-space:normal}
+.hits button:hover,.hits button.on{background:#EEF3FB}
+.hits b,#pvText mark{background:#FFF1A8;color:var(--ink)}
+#pvText mark.on{background:#FFB020}
+.syntax td{padding:3px 8px;vertical-align:top}
+.syntax code{background:#F2F2EE;padding:1px 4px;border-radius:3px}

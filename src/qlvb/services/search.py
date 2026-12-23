@@ -5,7 +5,8 @@ import time
 import zlib
 
 from ..constants import RELEVANCE_LIMIT
-from ..core.vnnorm import norm
+from ..core.vnnorm import fold, nfc, norm
+from .query import LABELS, ext_list, parse_date, parse_query
 
 COMPOUND = re.compile(r"\w+(?:[/\-.]\w+)+")
 
@@ -72,7 +73,21 @@ class SearchMixin:
         return " ".join(out)
 
     def list_docs(self, folder_id=None, q="", sort="new", validity=None, flow=None, year=None, tag=None,
-                  trash=False, recursive=True, limit=200, offset=0, unclassified=False, state=None, expiring_days=None):
+                  trash=False, recursive=True, limit=200, offset=0, unclassified=False, state=None, expiring_days=None,
+                  date_from=None, date_to=None, doc_type=None, issuer=None, signer=None, doc_number=None, ext=None):
+        text, qf, query_errors = parse_query(q or "")
+        # bộ lọc gõ trong ô tìm (loai:..., tu:...) cộng dồn với bộ lọc chọn trên giao diện
+        explicit = {"date_from": date_from, "date_to": date_to, "doc_type": doc_type, "issuer": issuer,
+                    "signer": signer, "doc_number": doc_number, "ext": ext, "year": year, "tag": tag}
+        for k, v in explicit.items():
+            if k in ("date_from", "date_to") and v:
+                d = parse_date(v, end=k == "date_to")
+                if not d:
+                    query_errors.append(f"Không hiểu ngày “{v}”")
+                    continue
+                v = d.isoformat()
+            if v not in (None, ""):
+                qf.setdefault(k, str(v))
         where, args = ["d.is_deleted=?"], [1 if trash else 0]
         if folder_id and not trash:
             ids = self.subfolder_ids(folder_id) if recursive else [folder_id]
@@ -83,18 +98,34 @@ class SearchMixin:
             where.append("d.validity=?"); args.append(validity)
         if flow:
             where.append("d.flow=?"); args.append(flow)
-        if year:
-            where.append("substr(d.doc_date,1,4)=?"); args.append(str(year))
-        if tag:
-            where.append("d.id IN (SELECT dt.document_id FROM doc_tags dt JOIN tags t ON t.id=dt.tag_id WHERE t.name=?)")
-            args.append(tag)
+        if qf.get("year"):
+            where.append("substr(d.doc_date,1,4)=?"); args.append(str(qf["year"]))
+        if qf.get("tag"):
+            where.append("d.id IN (SELECT dt.document_id FROM doc_tags dt JOIN tags t ON t.id=dt.tag_id WHERE vn(t.name)=?)")
+            args.append(norm(qf["tag"]).lstrip("#"))
+        if qf.get("date_from"):
+            where.append("d.doc_date!='' AND d.doc_date>=?"); args.append(qf["date_from"])
+        if qf.get("date_to"):
+            where.append("d.doc_date!='' AND d.doc_date<=?"); args.append(qf["date_to"])
+        for key in ("doc_type", "issuer", "signer", "doc_number"):
+            if qf.get(key):
+                # "có chứa", không dấu, không phân biệt hoa thường; % và _ người dùng gõ là chữ thường
+                pat = norm(qf[key]).strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+                if key == "doc_number":  # số ký hiệu: chứa ở bất kỳ đâu ("125" khớp "125/QĐ-CTY")
+                    where.append(f"vn(d.{key}) LIKE ? ESCAPE '\\'"); args.append(f"%{pat}%")
+                else:  # tên người, cơ quan, loại: khớp từ đầu một từ, để "An" không khớp "Văn"
+                    where.append(f"(vn(d.{key}) LIKE ? ESCAPE '\\' OR vn(d.{key}) LIKE ? ESCAPE '\\')")
+                    args += [f"{pat}%", f"% {pat}%"]
+        if qf.get("ext"):
+            exts = ext_list(qf["ext"])
+            where.append(f"lower(f.ext) IN ({','.join('?' * len(exts))})"); args += exts
         if state:
             where.append("f.state=?"); args.append(state)
         if expiring_days:
             today = datetime.date.today()
             where.append("d.expiry_date!='' AND d.expiry_date>=? AND d.expiry_date<=? AND d.validity='CON_HIEU_LUC'")
             args += [today.isoformat(), (today + datetime.timedelta(days=int(expiring_days))).isoformat()]
-        match = self.to_match(q) if q and q.strip() else ""
+        match = self.to_match(text) if text else ""
         cols = """d.id, d.stt, d.doc_number, d.doc_type, d.flow, d.doc_date, d.summary, d.issuer, d.validity, d.expiry_date,
                   d.folder_id, d.updated_at, d.deleted_at, f.ext, f.state AS file_state, f.ocr_status, f.ocr_progress,
                   f.id AS file_id, f.ext_path IS NOT NULL AS is_external"""
@@ -119,24 +150,104 @@ class SearchMixin:
                               (*args, limit, offset))
                 sort_used = "new"
             if match:
-                terms = [t.strip('"*') for t in re.findall(r'"[^"]+"\*?', match)]
+                terms = self.match_terms(match)
                 for r in rows:
-                    r["snippet"] = self._snippet(r, terms)
+                    hit = self._snippet(r, terms)
+                    r["snippet"], r["snippet_page"] = (hit["text"], hit["page"]) if hit else ("", None)
             ms = round((time.perf_counter() - t0) * 1000, 1)
         return {"total": total, "rows": rows, "sort_used": sort_used, "ms": ms,
-                "relevance_disabled": bool(match) and sort == "rel" and sort_used == "new"}
+                "relevance_disabled": bool(match) and sort == "rel" and sort_used == "new",
+                "filters": [{"key": k, "label": LABELS[k], "value": v} for k, v in qf.items()],
+                "query_errors": query_errors, "text": text}
+
+    @staticmethod
+    def match_terms(match):
+        return [t.strip('"*') for t in re.findall(r'"[^"]+"\*?', match)]
+
+    @staticmethod
+    def _term_sets(terms):
+        """Người dùng gõ "bao tri" (không ngoặc kép) thường muốn cả cụm: ưu tiên tìm vị trí cả cụm,
+        không có cụm mới tô từng từ riêng lẻ."""
+        words = [t for t in terms if " " not in t]
+        phrases = [t for t in terms if " " in t]
+        if len(words) > 1:
+            return [phrases + [" ".join(words)], terms]
+        return [terms]
+
+    @staticmethod
+    def _term_re(terms):
+        """Biểu thức tìm vị trí trong văn bản đã chuẩn hóa: đầu từ khớp, cụm nhiều từ cho phép xuống dòng/sang trang."""
+        parts = [r"\s+".join(re.escape(w) for w in t.split()) for t in sorted(set(terms), key=len, reverse=True) if t]
+        return re.compile(r"(?<![a-z0-9])(?:" + "|".join(parts) + ")") if parts else None
+
+    @staticmethod
+    def _cut(body, a, b, width):
+        s, e = max(0, a - width), min(len(body), b + width)
+        clean = lambda x: re.sub(r"\s+", " ", x)
+        return (("…" if s else "") + clean(body[s:a]) + "[[" + clean(body[a:b]) + "]]" + clean(body[b:e])
+                + ("…" if e < len(body) else ""))
 
     def _snippet(self, row, terms, width=70):
         if not row.get("file_id"):
-            return ""
-        body = self.file_text(row["file_id"])[:30000]
-        nb = norm(body)
-        for t in terms:
-            m = re.search(r"(?<![a-z0-9])" + re.escape(t), nb)
+            return None
+        body = nfc(self.file_text(row["file_id"])[:60000])
+        fb = fold(body)
+        m = None
+        for ts in self._term_sets(terms):
+            rx = self._term_re(ts)
+            m = rx.search(fb) if rx else None
             if m:
-                a = max(0, m.start() - width); b = min(len(body), m.end() + width)
-                return ("…" if a else "") + body[a:m.start()] + "[[" + body[m.start():m.end()] + "]]" + body[m.end():b] + ("…" if b < len(body) else "")
-        return ""
+                break
+        if not m:
+            return None
+        page = body.count("\f", 0, m.start()) + 1 if "\f" in body else None
+        return {"text": self._cut(body, m.start(), m.end(), width), "page": page}
+
+    def _page_texts(self, f):
+        """Trang của tệp PDF có lớp chữ, đọc trực tiếp khi văn bản đã lưu chưa có dấu ngắt trang (nạp trước bản 0.4)."""
+        try:
+            import pypdfium2 as pdfium
+            pdf = pdfium.PdfDocument(self.abs_path(f))
+        except Exception:
+            return None
+        try:
+            out = []
+            for i in range(min(len(pdf), 2000)):
+                page = pdf[i]; tp = page.get_textpage()
+                out.append(tp.get_text_range() or ""); tp.close(); page.close()
+            return out
+        finally:
+            pdf.close()
+
+    def hits(self, doc_id, q, limit=100, width=60):
+        """Mọi vị trí từ khóa xuất hiện trong tệp hiện hành của văn bản, kèm số trang nếu là PDF."""
+        text, _, _ = parse_query(q or "")
+        match = self.to_match(text) if text else ""
+        terms = self.match_terms(match) if match else []
+        with self.lock:
+            d = self.get_doc(doc_id)
+            f = self.q1("SELECT * FROM files WHERE id=?", (d["current_file_id"],)) if d.get("current_file_id") else None
+            body = nfc(self.file_text(f["id"])) if f else ""
+        if not terms or not f:
+            return {"terms": terms, "hits": [], "total": 0, "paged": False}
+        if "\f" not in body and (f["ext"] or "").lower() == ".pdf":
+            pages = self._page_texts(f)
+            if pages and sum(len(p.strip()) for p in pages) >= len(body.strip()) * 0.8:
+                body = nfc("\f".join(pages))
+        paged = "\f" in body
+        fb = fold(body)
+        for ts in self._term_sets(terms):
+            rx = self._term_re(ts)
+            if rx and rx.search(fb):
+                terms = ts
+                break
+        out, total = [], 0
+        for m in (rx.finditer(fb) if rx else ()):
+            total += 1
+            if len(out) < limit:
+                page = body.count("\f", 0, m.start()) + 1 if paged else None
+                out.append({"page": page, "text": self._cut(body, m.start(), m.end(), width)})
+        return {"terms": terms, "hits": out, "total": total, "paged": paged}
 
     def stats(self):
         with self.lock:

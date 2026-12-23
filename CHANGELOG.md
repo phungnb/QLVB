@@ -1,5 +1,21 @@
 # Nhật ký thay đổi
 
+## 0.4.0 (23/12/2026)
+
+### Tìm kiếm và truy xuất
+- "Lọc thêm": khoảng ngày văn bản, loại, nơi gửi/nhận, người ký (khớp từ đầu một từ, không dấu), dạng tệp.
+- Cú pháp gõ trong ô tìm: `so: loai: noigui: ky: tu: den: nam: duoi: nhan:`; bộ lọc đang áp dụng hiện thành nhãn,
+  gõ sai (ngày không có thật, thiếu giá trị) báo bằng lời.
+- PDF lưu dấu ngắt trang: kết quả ghi "Tr. N", ô "Vị trí có từ khóa" liệt kê mọi chỗ xuất hiện, bấm để nhảy đúng trang;
+  PDF nạp từ bản cũ vẫn tính được trang từ tệp. Word/txt: tô sáng và cuộn tới từng vị trí.
+- Gõ nhiều từ không ngoặc kép: ưu tiên tô cả cụm, không có cụm mới tô từng từ.
+- Xuất danh sách kết quả tìm ra Excel, giữ thứ tự đang xem, kèm cột trang và đoạn có từ khóa.
+
+### Kiểm thử
+- Nhóm 12: 135 tình huống tìm nâng cao; 11 ca giao diện mới.
+- `tests/windows`: đóng vai người dùng với QLVB.exe thật trên Windows (WebView2, hộp thoại Mở tệp, gõ kiểu Unikey,
+  IME, tệp bị khóa kiểu Word, máy scan ghi chậm/tệp tạm, kéo-thả từ Explorer), chụp màn hình.
+
 ## 0.3.0 (23/12/2026)
 
 ### Cấu trúc

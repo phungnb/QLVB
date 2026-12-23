@@ -31,6 +31,12 @@ QLVB - PHẦN MỀM QUẢN LÝ VĂN BẢN CHẠY TRÊN MÁY (bản thử nội b
    - STT cấp một lần khi nạp (dạng 2026-0001), không đổi khi chuyển thư mục hay sửa thông tin.
    - Tìm kiếm: gõ có dấu hoặc không dấu, gõ dở cũng ra ("nghiem th"), gõ một phần số ký hiệu cũng ra ("125"). Mặc định xếp theo ngày mới nhất. Đặt trong ngoặc kép để tìm
      đúng cụm từ, ví dụ "dieu dong".
+   - Tìm nâng cao: bấm "Lọc thêm" để lọc theo khoảng ngày, loại, nơi gửi/nhận, người ký, dạng tệp.
+     Hoặc gõ thẳng vào ô tìm: loai:"quyết định"  so:125  noigui:"sở tài chính"  ky:"nguyễn văn a"
+     tu:01/2024 den:06/2024  nam:2024  duoi:pdf (pdf, word, excel, anh)  nhan:gấp. Bấm "Mẹo tìm nhanh" để xem lại.
+   - Xem từ khóa nằm ở đâu: bấm một văn bản trong kết quả, ô "Vị trí có từ khóa" liệt kê từng chỗ xuất hiện.
+     Với PDF bấm vào để nhảy tới đúng trang; với Word/txt chữ được tô vàng.
+   - Xuất kết quả tìm: bấm "Xuất ... kết quả ra Excel" ngay dưới thanh lọc (có cột trang và đoạn chứa từ khóa).
    - Văn bản thay thế: mở văn bản mới > "Thêm quan hệ" > "thay thế" > chọn văn bản cũ.
      Văn bản cũ tự chuyển sang "Bị thay thế".
    - Xóa: vào Thùng rác, giữ 30 ngày, khôi phục được.

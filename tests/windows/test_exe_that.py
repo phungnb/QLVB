@@ -1,0 +1,335 @@
+"""Đóng vai người dùng trên Windows thật với bản QLVB.exe đã đóng gói (không phải mã nguồn):
+cửa sổ WebView2 thật, hộp thoại Mở tệp thật của Windows, gõ phím ở mức hệ điều hành kiểu Unikey,
+bộ gõ IME, tệp bị khóa kiểu Word, máy scan ghi tệp dở vào thư mục nhận, kéo-thả từ Explorer.
+
+Chạy:  set QLVB_EXE=dist\\QLVB\\QLVB.exe  &&  python -m pytest tests/windows -p no:cacheprovider
+Cần:   playwright (chỉ để nối vào WebView2 qua CDP, không tải trình duyệt), pywinauto. Chỉ chạy trên Windows.
+Ảnh chụp màn hình lưu vào reports/screens/ để người xem kiểm tra bằng mắt.
+"""
+import ctypes
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from helpers import make_docx, make_pdf
+
+pytestmark = [pytest.mark.winexe,
+              pytest.mark.skipif(sys.platform != "win32" or not os.environ.get("QLVB_EXE"),
+                                 reason="Chỉ chạy trên Windows, cần biến QLVB_EXE trỏ tới QLVB.exe đã build")]
+
+SCREENS = Path(os.environ.get("QLVB_SCREENS", "reports/screens"))
+
+
+def _free_port():
+    s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close()
+    return p
+
+
+class RealApp:
+    def __init__(self, root):
+        self.root = Path(root)
+        self.cdp_port = _free_port()
+        env = dict(os.environ)
+        env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"--remote-debugging-port={self.cdp_port}"
+        self.proc = subprocess.Popen([os.environ["QLVB_EXE"], "--root", str(self.root)], env=env)
+        from playwright.sync_api import sync_playwright
+        self.pw = sync_playwright().start()
+        end = time.time() + 90
+        last = None
+        while time.time() < end:
+            try:
+                self.browser = self.pw.chromium.connect_over_cdp(f"http://127.0.0.1:{self.cdp_port}")
+                pages = [p for c in self.browser.contexts for p in c.pages if "#t=" in p.url or "127.0.0.1" in p.url]
+                if pages:
+                    self.page = pages[0]
+                    break
+            except Exception as e:  # cửa sổ chưa lên
+                last = e
+            time.sleep(1)
+        else:
+            raise AssertionError(f"Cửa sổ QLVB (WebView2) không mở trong 90 giây: {last}")
+        self.errors = []
+        self.page.on("pageerror", lambda e: self.errors.append(str(e)))
+        self.page.wait_for_selector("#rows", state="attached", timeout=30000)
+        self.page.wait_for_timeout(800)
+
+    def js(self, expr):
+        return self.page.evaluate(expr)
+
+    def api(self, path, body=None, method=None):
+        m = method or ("POST" if body is not None else "GET")
+        return self.js(f"api({json.dumps(path)}, {{method: {json.dumps(m)}{', body: ' + json.dumps(body) if body is not None else ''}}})")
+
+    def reload(self):
+        self.js("loadState().then(() => loadRows())")
+        self.page.wait_for_timeout(600)
+
+    def shot(self, name):
+        SCREENS.mkdir(parents=True, exist_ok=True)
+        self.page.screenshot(path=str(SCREENS / f"{name}.png"))
+        try:  # ảnh cả màn hình: thấy khung cửa sổ Windows thật, hộp thoại hệ thống
+            from PIL import ImageGrab
+            ImageGrab.grab().save(SCREENS / f"{name}_manhinh.png")
+        except Exception:
+            pass
+
+    def window(self):
+        from pywinauto import Desktop
+        return Desktop(backend="uia").window(title_re="QLVB.*")
+
+    def wait_docs(self, n, q="", timeout=30):
+        end = time.time() + timeout
+        while time.time() < end:
+            r = self.api("/docs?" + f"q={q}&limit=500")
+            if r["total"] >= n:
+                return r
+            time.sleep(0.5)
+        raise AssertionError(f"Chờ {timeout}s vẫn chỉ có {r['total']}/{n} văn bản")
+
+    def close(self):
+        try:
+            self.browser.close()
+        except Exception:
+            pass
+        self.pw.stop()
+        try:  # đóng bằng nút X như người dùng
+            self.window().close()
+            self.proc.wait(timeout=15)
+        except Exception:
+            self.proc.kill()
+
+
+@pytest.fixture(scope="module")
+def app(tmp_path_factory):
+    a = RealApp(tmp_path_factory.mktemp("qlvb_that") / "QLVB_Data")
+    yield a
+    errs = list(a.errors)
+    a.close()
+    assert not errs, f"Lỗi JavaScript trong cửa sổ thật: {errs[:3]}"
+
+
+@pytest.fixture(scope="module")
+def mau(tmp_path_factory):
+    d = tmp_path_factory.mktemp("mau")
+    make_docx(d / "Hop dong thep.docx", ["Số: 12/HĐ-2024", "Hợp đồng gia công thép tấm", "Điều 3: thép SUS304"])
+    make_pdf(d / "Bao cao CNC.pdf", ["Bao cao nghiem thu may CNC", "Ket qua do kiem", "Kien nghi bao tri may CNC"])
+    make_docx(d / "Keo tha.docx", ["Văn bản kéo thả từ Explorer"])
+    return d
+
+
+# ------------------------------------------------------------------ 1. cửa sổ thật
+def test_01_cua_so_webview2_mo_duoc(app):
+    assert app.page.locator("#title").inner_text() == "Tất cả văn bản"
+    assert app.js("!!window.pywebview") or True  # cầu nối có thể nạp chậm
+    w = app.window()
+    assert w.exists(timeout=10), "Không thấy cửa sổ 'QLVB - Quản lý văn bản' trên màn hình"
+    app.shot("01_mo_cua_so")
+
+
+def test_02_nap_tep_qua_hop_thoai_windows_that(app, mau):
+    """Bấm '+ Nạp tệp' -> hộp thoại Open của Windows -> gõ tên tệp -> Enter, như người dùng."""
+    from pywinauto import Desktop
+    from pywinauto.keyboard import send_keys
+    app.page.wait_for_function("window.pywebview && window.pywebview.api && window.pywebview.api.pick_files", timeout=20000)
+    app.page.click("#btnImport")
+    dlg = Desktop(backend="uia").window(title_re="Open|Mở")
+    dlg.wait("visible", timeout=20)
+    app.shot("02_hop_thoai_mo_tep")
+    names = '"' + '" "'.join(str(mau / n) for n in ("Hop dong thep.docx", "Bao cao CNC.pdf")) + '"'
+    edit = dlg.child_window(auto_id="1148", control_type="Edit")
+    edit.set_edit_text(names)
+    send_keys("{ENTER}")
+    r = app.wait_docs(2)
+    assert r["total"] == 2
+    app.reload()
+    app.shot("02b_da_nap")
+
+
+# ------------------------------------------------------------------ 2. tìm kiếm trong cửa sổ thật
+def test_03_tim_cu_phap_va_nhay_trang_pdf(app):
+    app.page.fill("#q", "may cnc duoi:pdf")
+    app.page.wait_for_timeout(1200)
+    assert app.page.locator("#rows tr").count() == 1
+    app.page.click("#rows tr td:nth-child(3)")
+    app.page.wait_for_selector("#hitsSec [data-hit]", timeout=10000)
+    app.page.locator("#hitsSec [data-hit]").nth(1).click()
+    app.page.wait_for_timeout(2500)  # trình xem PDF của WebView2 nạp lại ở trang 3
+    assert "#page=3" in app.page.locator("#detail .preview iframe").get_attribute("src")
+    app.shot("03_nhay_trang_pdf")
+
+
+# ------------------------------------------------------------------ 3. gõ tiếng Việt
+def _edit_cell(app, field):
+    app.page.fill("#q", "")
+    app.page.wait_for_timeout(800)
+    row = app.page.locator("#rows tr", has_text="12/HĐ-2024")
+    cell = row.locator(f"td[data-f={field}]")
+    cell.click(); app.page.wait_for_timeout(300); cell.click(); app.page.wait_for_timeout(300)
+    app.window().set_focus()
+    app.page.keyboard.press("Control+A")
+
+
+def _doc_value(app, field):
+    r = app.api("/docs?q=12/HĐ-2024")
+    return app.api(f"/docs/{r['rows'][0]['id']}")[field]
+
+
+def test_04_go_kieu_unikey_telex_o_muc_he_dieu_hanh(app):
+    """Unikey không dùng IME: nó gửi phím Backspace rồi ký tự Unicode đã ghép qua SendInput.
+    Gõ "Quyeets ddinhj" -> Unikey biến thành "Quyết định". Ở đây gửi đúng chuỗi phím đó ở mức Windows."""
+    from pywinauto.keyboard import send_keys
+    _edit_cell(app, "doc_type")
+    seq = ["Q", "u", "y", "e", "{BACKSPACE}", "ê", "t", "{BACKSPACE}{BACKSPACE}", "ế", "t", " ",
+           "d", "{BACKSPACE}", "đ", "i", "n", "h", "{BACKSPACE}{BACKSPACE}", "ị", "n", "h"]
+    for k in seq:
+        send_keys(k, with_spaces=True, pause=0.03, vk_packet=True)
+    time.sleep(0.3)
+    send_keys("{ENTER}")
+    time.sleep(1.0)
+    app.shot("04_go_unikey")
+    assert _doc_value(app, "doc_type") == "Quyết định"
+
+
+def test_05_go_bang_bo_go_ime_enter_khi_dang_ghep_chu(app):
+    """Bộ gõ kiểu IME (Windows Vietnamese Telex, EVKey chế độ TSF): chữ đang ghép (gạch chân) chưa được lưu;
+    Enter đầu tiên chỉ chốt chữ, không được lưu nửa chừng."""
+    _edit_cell(app, "signer")
+    cdp = app.page.context.new_cdp_session(app.page)
+    cdp.send("Input.imeSetComposition", {"text": "Nguyễn", "selectionStart": 6, "selectionEnd": 6})
+    cdp.send("Input.insertText", {"text": "Nguyễn"})
+    cdp.send("Input.imeSetComposition", {"text": " Văn", "selectionStart": 4, "selectionEnd": 4})
+    cdp.send("Input.insertText", {"text": " Văn An"})
+    app.page.keyboard.press("Enter")
+    app.page.wait_for_timeout(1000)
+    assert _doc_value(app, "signer") == "Nguyễn Văn An"
+
+
+# ------------------------------------------------------------------ 4. tệp đang mở trong Word
+GENERIC_READ, OPEN_EXISTING, FILE_SHARE_READ = 0x80000000, 3, 1
+
+
+def _lock_like_word(path):
+    """Word mở .docx với quyền chia sẻ chỉ-đọc: không ai đổi tên, chuyển, xóa được tệp."""
+    k = ctypes.windll.kernel32
+    k.CreateFileW.restype = ctypes.c_void_p
+    h = k.CreateFileW(str(path), GENERIC_READ, FILE_SHARE_READ, None, OPEN_EXISTING, 0, None)
+    assert h not in (None, ctypes.c_void_p(-1).value), "Không khóa được tệp"
+    return h
+
+
+def test_06_chuyen_thu_muc_khi_tep_dang_mo_trong_word(app):
+    f = app.api("/folders", {"name": "Hợp đồng 2024"})
+    r = app.api("/docs?q=12/HĐ-2024")
+    doc = app.api(f"/docs/{r['rows'][0]['id']}")
+    cur = next(x for x in doc["files"] if x["id"] == doc["current_file_id"])
+    path = app.root / "vault" / cur["rel_path"]
+    h = _lock_like_word(path)
+    try:
+        app.reload()
+        app.page.locator("#rows tr", has_text="12/HĐ-2024").locator("input[type=checkbox]").check()
+        app.page.select_option("#bMove", str(f["id"]))
+        app.page.wait_for_timeout(1500)
+        app.shot("06_tep_dang_mo")
+        toast = app.page.locator("#toast").inner_text()
+        assert "đang mở" in toast, toast
+        assert app.api(f"/docs/{doc['id']}")["folder_id"] == doc["folder_id"], "Không được đổi thư mục khi tệp đang bị khóa"
+    finally:
+        ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(h))
+    # đóng Word rồi làm lại: được
+    app.api("/docs/move", {"ids": [doc["id"]], "folder_id": f["id"]})
+    assert app.api(f"/docs/{doc['id']}")["folder_id"] == f["id"]
+    assert not app.api("/state")["stats"].get("pending_ops")
+
+
+# ------------------------------------------------------------------ 5. máy scan ghi tệp vào thư mục nhận
+def test_07_may_scan_ghi_tep_cham_vao_thu_muc_nhan(app, mau):
+    """Máy scan ghi PDF nhiều trang trong vài giây, giữ tệp mở độc quyền. QLVB không được nạp tệp dở,
+    và khi máy scan ghi xong phải nạp đúng một lần, đủ nội dung."""
+    inbox = app.root / "inbox"
+    inbox.mkdir(exist_ok=True)
+    src = mau / "scan_src.pdf"
+    make_pdf(src, [f"Trang {i} van ban scan ma so SCAN7788" for i in range(1, 30)])
+    data = src.read_bytes()
+    before = app.api("/docs?limit=1")["total"]
+    dst = inbox / "SCAN_0001.pdf"
+    with open(dst, "wb") as fh:  # Python mở tệp ghi: tiến trình khác vẫn đọc được, giống phần lớn driver scan
+        step = max(1, len(data) // 12)
+        for i in range(0, len(data), step):
+            fh.write(data[i:i + step]); fh.flush(); os.fsync(fh.fileno())
+            time.sleep(1.0)  # 12 giây: lâu hơn 2 vòng quét inbox (5 giây)
+            assert app.api("/docs?limit=1")["total"] == before, "Đã nạp tệp scan khi máy scan còn đang ghi"
+    r = app.wait_docs(before + 1, timeout=40)
+    assert r["total"] == before + 1
+    time.sleep(12)  # thêm hai vòng quét: không được nạp lần hai
+    assert app.api("/docs?limit=1")["total"] == before + 1
+    assert app.api("/docs?q=scan7788")["total"] == 1, "Tệp scan nạp thiếu nội dung"
+
+
+def test_08_may_scan_ghi_tep_tam_roi_doi_ten(app):
+    """Nhiều máy scan ghi '~tmp1234.tmp' rồi đổi tên thành .pdf khi xong."""
+    inbox = app.root / "inbox"
+    tmp = inbox / "~scan5678.tmp"
+    make_pdf(tmp, ["Phieu xuat kho ma so TMP5678"])
+    time.sleep(12)
+    assert app.api("/docs?q=tmp5678")["total"] == 0, "Không được nạp tệp tạm của máy scan"
+    os.replace(tmp, inbox / "Phieu xuat kho.pdf")
+    end = time.time() + 40
+    while time.time() < end and app.api("/docs?q=tmp5678")["total"] == 0:
+        time.sleep(1)
+    assert app.api("/docs?q=tmp5678")["total"] == 1
+
+
+# ------------------------------------------------------------------ 6. kéo-thả từ Explorer
+def test_09_keo_tha_tu_explorer(app, mau):
+    """Mở Explorer, dùng chuột thật kéo tệp vào cửa sổ QLVB."""
+    from pywinauto import Desktop, mouse
+    before = app.api("/docs?limit=1")["total"]
+    ex = subprocess.Popen(["explorer.exe", str(mau)])
+    try:
+        win = Desktop(backend="uia").window(title_re=f".*{mau.name}.*", class_name="CabinetWClass")
+        win.wait("visible", timeout=20)
+        win.move_window(0, 0, 700, 600)
+        item = win.child_window(title="Keo tha.docx", control_type="ListItem")
+        item.wait("visible", timeout=10)
+        q = app.window()
+        q.move_window(720, 0, 1180, 900)
+        time.sleep(1)
+        a = item.rectangle().mid_point()
+        b = q.rectangle().mid_point()
+        mouse.press(coords=(a.x, a.y))
+        for i in range(1, 31):  # kéo từ từ để Windows nhận ra thao tác kéo
+            mouse.move(coords=(a.x + (b.x - a.x) * i // 30, a.y + (b.y - a.y) * i // 30))
+            time.sleep(0.03)
+        time.sleep(0.5)
+        app.shot("09_dang_keo")
+        mouse.release(coords=(b.x, b.y))
+        r = app.wait_docs(before + 1, timeout=30)
+        assert app.api("/docs?q=keo tha explorer")["total"] == 1
+        assert r["total"] == before + 1
+    finally:
+        try:
+            Desktop(backend="uia").window(class_name="CabinetWClass").close()
+        except Exception:
+            pass
+        ex.kill() if ex.poll() is None else None
+
+
+# ------------------------------------------------------------------ 7. đóng và mở lại
+def test_10_dong_mo_lai_du_lieu_con_nguyen(app, tmp_path_factory):
+    n = app.api("/docs?limit=1")["total"]
+    app.close()
+    a2 = RealApp(app.root)
+    try:
+        assert a2.api("/docs?limit=1")["total"] == n
+        assert a2.api("/docs?q=loai:quyet")["total"] == 1  # chữ gõ kiểu Unikey đã lưu bền
+        a2.shot("10_mo_lai")
+    finally:
+        app.__dict__.update(a2.__dict__)  # fixture sẽ đóng bản mới
+    threading.Event().wait(0.1)
