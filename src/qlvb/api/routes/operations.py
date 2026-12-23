@@ -1,6 +1,7 @@
 """Thao tác kho: nạp, tải lên, quét ổ đĩa, đối soát, sao lưu, xuất sổ, inbox."""
 import datetime
 import os
+import re
 import uuid
 from typing import List, Optional
 
@@ -23,6 +24,13 @@ def do_import(req: ImportReq, ctx: AppContext = Depends(get_ctx)):
     return ctx.import_paths(req.paths, req.mode, req.folder_id)
 
 
+def safe_upload_name(filename):
+    """Tên tệp tải lên do trình duyệt gửi: bỏ đường dẫn, ký tự Windows cấm, dấu cách/chấm ở hai đầu."""
+    name = os.path.basename((filename or "").replace("\\", "/"))
+    name = re.sub(r'[<>:"|?*\x00-\x1f]', "_", name).strip(" .")
+    return name[:150] or "tep_tai_len"
+
+
 @router.post("/upload")
 async def upload(files: List[UploadFile] = File(...), folder_id: Optional[int] = Form(None),
                  ctx: AppContext = Depends(get_ctx)):
@@ -31,7 +39,7 @@ async def upload(files: List[UploadFile] = File(...), folder_id: Optional[int] =
     os.makedirs(inc, exist_ok=True)
     paths = []
     for uf in files:
-        name = os.path.basename((uf.filename or "tep").replace("\\", "/")) or "tep"
+        name = safe_upload_name(uf.filename)
         p = os.path.join(inc, name)
         with open(p, "wb") as out:
             while chunk := await uf.read(1 << 20):

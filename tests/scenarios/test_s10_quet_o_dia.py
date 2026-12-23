@@ -124,3 +124,10 @@ def test_trung_trong_luot_quet(user, src):
 def test_phien_quet_khong_ton_tai(user):
     j = user.wait(user.post("/scan/commit", {"job_id": 9999}).json())
     assert j["status"] == "FAILED" and j["error"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Chỉ có trên Windows")
+def test_khong_quet_ca_o_he_thong(user):
+    """Người dùng chọn cả ổ C:\\: phải từ chối ngay, không quét hàng trăm nghìn tệp hệ thống."""
+    j = plan(user, os.environ.get("SystemDrive", "C:") + "\\")
+    assert j["status"] == "FAILED" and "ổ hệ thống" in j["error"]

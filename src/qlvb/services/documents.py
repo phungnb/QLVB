@@ -2,7 +2,9 @@
 import datetime
 import json
 import os
+import re
 import shutil
+import sys
 
 from ..constants import DATE_FIELDS, EDITABLE, FLOWS, VALIDITY
 from ..core.paths import MAX_FULL_PATH, build_filename, file_ext, is_junk
@@ -165,9 +167,15 @@ class DocumentMixin:
 
     def scan_plan(self, target, mode="COPY", exts=None):
         """Dry-run: không ghi gì vào kho. Băm từng tệp để báo trùng chính xác."""
-        target = os.path.abspath(target)
+        raw = (target or "").strip()
+        if not raw or not os.path.isabs(raw) or re.fullmatch(r"[A-Za-z]:", raw):
+            raise QlvbError("Hãy chọn một thư mục cụ thể (đường dẫn đầy đủ, ví dụ D:\\Tai lieu cu)")
+        target = os.path.abspath(raw)
         if not os.path.isdir(target):
             raise QlvbError("Thư mục không tồn tại")
+        sysdrive = os.environ.get("SystemDrive", "C:") + "\\"
+        if sys.platform == "win32" and os.path.normcase(target) == os.path.normcase(sysdrive):
+            raise QlvbError("Không quét cả ổ hệ thống. Hãy chọn thư mục chứa tài liệu, ví dụ C:\\Users\\ten\\Documents")
         vault_abs = os.path.normcase(self.vault)
         if os.path.normcase(target).startswith(vault_abs):
             raise QlvbError("Không quét chính kho của phần mềm")
