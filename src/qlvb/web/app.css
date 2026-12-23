@@ -68,7 +68,7 @@ td{padding:0 8px;height:36px;border-bottom:1px solid var(--line2);overflow:hidde
 tr.sel td{background:var(--sel)}
 tr.cur td{box-shadow:inset 0 1px 0 var(--accent),inset 0 -1px 0 var(--accent)}
 tbody tr:hover td{background:#F3F7FD}
-.c-chk{width:34px}.c-stt{width:92px}.c-num{width:124px}.c-date{width:92px}.c-type{width:100px}.c-val{width:112px}.c-st{width:104px}
+.c-chk{width:34px}.c-stt{width:92px}.c-num{width:124px}.c-date{width:92px}.c-type{width:100px}.c-val{width:112px}.c-st{width:150px}
 td.ed{cursor:text}
 td.ed:empty::before{content:"—";color:#B5B5AE}
 td.editing{padding:0}
@@ -140,3 +140,8 @@ td .snip .pg{color:var(--ink);font-weight:600;margin-right:4px}
 .toolbar{flex-wrap:wrap;row-gap:6px}
 .toolbar .ttl{white-space:nowrap}
 #count{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:100%}
+
+.st-cell{display:flex;align-items:center;gap:4px}
+.st-cell span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.open-btn{height:22px;padding:0 8px;font-size:12px;flex:none}
+tr:not(:hover):not(.cur) .open-btn{opacity:.55}

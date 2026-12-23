@@ -1,5 +1,12 @@
 # Nhật ký thay đổi
 
+## 0.4.1 (23/12/2026)
+- Mở tệp bằng phần mềm có sẵn trên máy (trình duyệt, Adobe, Foxit, Word...): nút "Mở" trên từng dòng kết quả,
+  nút "Mở tệp" ở bảng chi tiết, bấm đúp STT, bấm một vị trí từ khóa.
+- Đang tìm kiếm thì PDF mở thẳng đúng trang có từ khóa với Edge, Chrome, Cốc Cốc, Firefox, Adobe, Foxit, SumatraPDF;
+  phần mềm khác mở trang đầu và QLVB nhắc số trang. Từ khóa được lọc ký tự trước khi đưa vào dòng lệnh.
+- Cột Tệp rộng hơn để nút "Mở" không bị che.
+
 ## 0.4.0 (23/12/2026)
 
 ### Tìm kiếm và truy xuất

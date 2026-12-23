@@ -35,7 +35,11 @@ QLVB - PHẦN MỀM QUẢN LÝ VĂN BẢN CHẠY TRÊN MÁY (bản thử nội b
      Hoặc gõ thẳng vào ô tìm: loai:"quyết định"  so:125  noigui:"sở tài chính"  ky:"nguyễn văn a"
      tu:01/2024 den:06/2024  nam:2024  duoi:pdf (pdf, word, excel, anh)  nhan:gấp. Bấm "Mẹo tìm nhanh" để xem lại.
    - Xem từ khóa nằm ở đâu: bấm một văn bản trong kết quả, ô "Vị trí có từ khóa" liệt kê từng chỗ xuất hiện.
-     Với PDF bấm vào để nhảy tới đúng trang; với Word/txt chữ được tô vàng.
+     Với PDF bấm vào để mở tệp đúng trang đó; với Word/txt chữ được tô vàng.
+   - Mở tệp: nút "Mở" ở cột Tệp, nút "Mở tệp" ở bảng chi tiết, hoặc bấm đúp vào STT. Tệp mở bằng phần mềm
+     có sẵn trên máy (trình duyệt, Adobe, Foxit, Word, Excel...). Đang tìm kiếm thì PDF mở đúng trang có từ khóa
+     nếu phần mềm đó hỗ trợ (Edge, Chrome, Cốc Cốc, Firefox, Adobe, Foxit, SumatraPDF); phần mềm khác mở trang đầu
+     và QLVB nhắc số trang cần tới.
    - Xuất kết quả tìm: bấm "Xuất ... kết quả ra Excel" ngay dưới thanh lọc (có cột trang và đoạn chứa từ khóa).
    - Văn bản thay thế: mở văn bản mới > "Thêm quan hệ" > "thay thế" > chọn văn bản cũ.
      Văn bản cũ tự chuyển sang "Bị thay thế".

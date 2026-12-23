@@ -109,3 +109,54 @@ def test_xuat_ket_qua_ra_excel(kho):
     search(kho, "loai:hop")
     kho.page.click("#btnExportHits")
     assert "Đã xuất 1 văn bản" in kho.toast()
+
+
+@pytest.fixture
+def mo(kho, monkeypatch):
+    from qlvb.api.routes import files
+    calls = []
+    monkeypatch.setattr(files, "open_with_os", lambda p, **kw: calls.append((p, kw)) or {"app": "msedge.exe", "page": bool(kw.get("page"))})
+    kho.calls = calls
+    return kho
+
+
+def test_nut_mo_tren_dong_ket_qua_mo_dung_trang(mo):
+    search(mo, "bao tri")
+    mo.page.click("#rows tr .open-btn")
+    mo.page.wait_for_timeout(500)
+    p, kw = mo.calls[-1]
+    assert p.endswith(".pdf") and kw["page"] == 3 and kw["term"] == "bao tri"
+    assert "trang 3" in mo.toast()
+
+
+def test_bam_vi_tri_tu_khoa_mo_bang_phan_mem_tren_may(mo):
+    search(mo, "may cnc")
+    mo.page.click("#rows tr td:nth-child(3)")
+    mo.page.wait_for_selector("#hitsSec [data-hit]")
+    mo.page.locator("#hitsSec [data-hit]").nth(1).click()
+    mo.page.wait_for_timeout(500)
+    assert mo.calls[-1][1]["page"] == 3
+
+
+def test_nut_mo_tep_o_chi_tiet_mo_trang_dau_co_tu_khoa(mo):
+    search(mo, "bao tri")
+    mo.page.click("#rows tr td:nth-child(3)")
+    mo.page.wait_for_selector("#hitsSec [data-hit]")
+    mo.page.click('#detail [data-a="open"]')
+    mo.page.wait_for_timeout(500)
+    assert mo.calls[-1][1]["page"] == 3
+
+
+def test_bam_dup_stt_mo_tep_word_khong_kem_trang(mo):
+    mo.page.locator("#rows tr", has_text="12/HĐ-2024").locator("td").nth(1).dblclick()
+    mo.page.wait_for_timeout(500)
+    p, kw = mo.calls[-1]
+    assert p.endswith(".docx") and not kw["page"]
+
+
+def test_phan_mem_khong_nhay_trang_thi_nhac_so_trang(kho, monkeypatch):
+    from qlvb.api.routes import files
+    monkeypatch.setattr(files, "open_with_os", lambda p, **kw: {"app": "PDFXEdit.exe", "page": False})
+    search(kho, "bao tri")
+    kho.page.click("#rows tr .open-btn")
+    assert "hãy tới trang 3" in kho.toast()

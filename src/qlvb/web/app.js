@@ -230,7 +230,7 @@ function renderRows() {
       <td class="ed" data-f="summary" title="${esc(r.summary)}">${esc(r.summary)}${snip}</td>
       <td class="ed" data-f="doc_type">${esc(r.doc_type)}</td>
       <td class="ed" data-f="validity"><span class="pill v-${r.validity}" ${r.expiry_date ? `title="Hết hiệu lực ngày ${fmtDate(r.expiry_date)}"` : ""}>${r.expiry_date && r.validity === "CON_HIEU_LUC" ? `Đến ${fmtDate(r.expiry_date).slice(0, 5)}` : esc(E.validity[r.validity] || r.validity)}</span></td>
-      <td class="${warn ? "st-warn" : "muted"}">${esc(st)}</td></tr>`;
+      <td class="c-st"><div class="st-cell"><span class="${warn ? "st-warn" : "muted"}" title="${esc(st)}">${esc(st)}</span>${r.file_id && r.file_state !== "MISSING" ? ` <button class="open-btn" data-open="${r.file_id}" data-page="${r.snippet_page || ""}" title="Mở bằng phần mềm có sẵn trên máy${r.snippet_page ? ", tới trang " + r.snippet_page : ""}">Mở</button>` : ""}</div></td></tr>`;
   }).join("");
   const emptyMsg = S.view.kind === "pool" ? "Bể chứa trống. Kéo-thả tệp vào đây hoặc bấm “+ Nạp tệp”."
     : S.q ? "Không tìm thấy văn bản phù hợp." : S.view.kind === "trash" ? "Thùng rác trống." : "Chưa có văn bản. Kéo-thả tệp vào đây hoặc bấm “+ Nạp tệp”.";
@@ -324,15 +324,17 @@ function markText(el, text, terms) {
 }
 
 function renderHits(h, f, raw) {
+  S.curHits = { ...h, docId: f.document_id };
   const sec = $("#hitsSec"); if (!sec) return;
   if (!h.total) { sec.innerHTML = `<h3>Vị trí có từ khóa</h3><div class="muted">Từ khóa nằm ở thông tin văn bản (số, trích yếu, nhãn…), không có trong nội dung tệp.</div>`; return; }
   const more = h.total > h.hits.length ? ` (hiện ${h.hits.length} vị trí đầu)` : "";
-  sec.innerHTML = `<h3>Từ khóa xuất hiện ${h.total} lần${more}</h3><div class="hits">` + h.hits.map((x, i) =>
+  sec.innerHTML = `<h3>Từ khóa xuất hiện ${h.total} lần${more}</h3>${h.paged ? `<div class="muted" style="font-size:12px">Bấm một dòng để mở tệp đúng trang đó bằng phần mềm có sẵn trên máy.</div>` : ""}<div class="hits">` + h.hits.map((x, i) =>
     `<button data-hit="${i}" ${x.page ? `data-page="${x.page}"` : ""}>${x.page ? `<b style="background:none">Trang ${x.page}:</b> ` : ""}${esc(x.text).replace(/\[\[/g, "<b>").replace(/\]\]/g, "</b>")}</button>`).join("") + `</div>` +
     (f.ext === ".pdf" && !h.paged ? `<div class="muted" style="font-size:12px">Tệp scan nạp trước bản này chưa có số trang. Bấm “Chạy lại OCR” để có.</div>` : "");
   sec.querySelectorAll("[data-hit]").forEach((b) => b.onclick = () => {
     sec.querySelectorAll(".on").forEach((x) => x.classList.remove("on")); b.classList.add("on");
     const ifr = $("#detail .preview iframe");
+    if (b.dataset.page) guard(() => openExternal(f.id, b.dataset.page, h.terms[0] || ""));
     if (ifr && b.dataset.page) { ifr.src = `${raw}&p=${b.dataset.page}#page=${b.dataset.page}&toolbar=1&view=FitH&search=${encodeURIComponent(h.terms[0] || "")}`; return; }
     const marks = $$("#pvText mark"), mk = marks[+b.dataset.hit];
     if (mk) { marks.forEach((x) => x.classList.remove("on")); mk.classList.add("on"); mk.scrollIntoView({ block: "center" }); }
@@ -362,6 +364,14 @@ async function exportHits() {
   await post("/reveal_path", { path: r.path }).catch(() => {});
 }
 
+// mở bằng phần mềm có sẵn trên máy (trình duyệt, Adobe, Foxit, Word...); PDF thì tới đúng trang nếu phần mềm hỗ trợ
+async function openExternal(fileId, page = null, term = "") {
+  const r = await post(`/files/${fileId}/open`, page ? { page: +page, term } : {});
+  if (page && !r.page) toast(`Đã mở tệp${r.app ? " bằng " + r.app : ""}. Phần mềm này không tự nhảy trang: hãy tới trang ${page}.`);
+  else toast(page ? `Đã mở tệp ở trang ${page}${r.app ? " (" + r.app + ")" : ""}` : "Đã mở tệp");
+}
+const firstTerm = () => (S.curHits && S.curHits.terms[0]) || S.text || "";
+
 // ------------------------------------------------------------------ chi tiết
 function selectCur(id) {
   S.cur = id;
@@ -384,7 +394,7 @@ async function showDetail(id) {
   const trash = !!d.is_deleted;
   $("#detail").innerHTML = `
     <div class="d-head"><div class="ttl">${esc(d.doc_number || d.stt)}</div>
-      ${f ? `<button data-a="open">Mở bằng Office</button><button data-a="reveal" title="Hiện trong thư mục">Thư mục</button>` : ""}</div>
+      ${f ? `<button data-a="open" class="primary" title="Mở bằng phần mềm có sẵn trên máy: trình duyệt, Adobe, Word...">Mở tệp</button><button data-a="reveal" title="Hiện trong thư mục">Thư mục</button>` : ""}</div>
     ${d.folder_id === S.state.pool_id && !trash ? `<div class="sec" id="sugg" style="background:var(--warn-bg)"></div>` : ""}
     <div class="preview">${prev}</div>
     ${S.text && f ? `<div class="sec" id="hitsSec"><h3>Vị trí có từ khóa</h3><div class="muted">Đang tìm…</div></div>` : ""}
@@ -429,7 +439,7 @@ async function showDetail(id) {
   const hitsP = S.text && f ? api(`/docs/${id}/hits?` + new URLSearchParams({ q: S.q })).catch(() => null) : Promise.resolve(null);
   if (f && $("#pvText")) api(`/files/${f.id}/text`).then(async (t) => {
     const el = $("#pvText"); if (!el) return;
-    el.textContent = t.text || "(Không trích được chữ. Bấm “Mở bằng Office” để xem.)";
+    el.textContent = t.text || "(Không trích được chữ. Bấm “Mở tệp” để xem bằng phần mềm có sẵn trên máy.)";
     const h = await hitsP; if (h && h.terms.length && $("#pvText") === el) markText(el, t.text || "", h.terms);
   });
   hitsP.then((h) => { if (h && S.cur === id) renderHits(h, f, raw); });
@@ -449,7 +459,10 @@ async function showDetail(id) {
   });
   $("#detail").onclick = (e) => guard(async () => {
     const b = e.target.closest("button"); if (!b) return;
-    if (b.dataset.a === "open") await post(`/files/${f.id}/open`);
+    if (b.dataset.a === "open") {
+      const pg = (S.curHits && S.curHits.docId === id && (S.curHits.hits.find((x) => x.page) || {}).page) || null;
+      await openExternal(f.id, f.ext === ".pdf" ? pg : null, firstTerm());
+    }
     else if (b.dataset.a === "reveal") await post(`/files/${f.id}/reveal`);
     else if (b.dataset.a === "tag") { const t = await promptText("Thêm nhãn", "Tên nhãn (ví dụ DuAnA)"); if (t) { await post("/docs/tags", { ids: [id], add: [t] }); showDetail(id); loadState(); } }
     else if (b.dataset.untag) { await post("/docs/tags", { ids: [id], remove: [b.dataset.untag] }); showDetail(id); loadState(); }
@@ -730,6 +743,8 @@ function bind() {
   $("#tags").onclick = (e) => { const b = e.target.closest("[data-tag]"); if (!b) return; const t = b.dataset.tag;
     S.view = S.view.tag === t ? { kind: "all" } : { kind: "tag", tag: t }; renderTags(); renderTree(); loadRows(); };
   $("#rows").addEventListener("click", (e) => {
+    const ob = e.target.closest("[data-open]");
+    if (ob) { guard(() => openExternal(+ob.dataset.open, ob.dataset.page || null, S.text)); return; }
     const chk = e.target.closest("[data-chk]");
     const tr = e.target.closest("tr"); if (!tr) return; const id = +tr.dataset.id;
     if (chk) { chk.checked ? S.sel.add(id) : S.sel.delete(id); tr.classList.toggle("sel", chk.checked); renderBatch(); return; }
@@ -737,7 +752,12 @@ function bind() {
     if (S.cur !== id) selectCur(id);
     else if (td) startEdit(td);
   });
-  $("#rows").addEventListener("dblclick", (e) => { const td = e.target.closest("td.ed"); if (td) startEdit(td); });
+  $("#rows").addEventListener("dblclick", (e) => {
+    const td = e.target.closest("td.ed"); if (td) { startEdit(td); return; }
+    // bấm đúp vào ô không sửa được (STT, Tệp) = mở tệp, như bấm đúp trong Explorer
+    const tr = e.target.closest("tr[data-id]"), r = tr && S.rows.find((x) => x.id === +tr.dataset.id);
+    if (r && r.file_id && !e.target.closest("input,button")) guard(() => openExternal(r.file_id, r.snippet_page, S.text));
+  });
   $("#chkAll").onchange = (e) => { S.rows.forEach((r) => (e.target.checked ? S.sel.add(r.id) : S.sel.delete(r.id))); renderRows(); };
   $("#btnMoreRows").onclick = () => loadRows(true);
   // thao tác hàng loạt

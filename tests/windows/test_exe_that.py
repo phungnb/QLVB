@@ -411,6 +411,45 @@ def test_09_keo_tha_tu_explorer(app, mau):
         ex.kill() if ex.poll() is None else None
 
 
+# ------------------------------------------------------------------ 7. mở tệp bằng phần mềm có sẵn trên máy
+def _cmdlines(name):
+    out = subprocess.run(["powershell", "-NoProfile", "-Command",
+                          f"Get-CimInstance Win32_Process -Filter \"name='{name}'\" | ForEach-Object {{ $_.CommandLine }}"],
+                         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    return out.stdout
+
+
+def test_095_mo_pdf_dung_trang_bang_phan_mem_tren_may(app):
+    """Tìm "bao tri", bấm nút Mở trên dòng kết quả: PDF mở bằng phần mềm mặc định của Windows, đúng trang 3."""
+    from qlvb.core.shell import default_app
+    exe = default_app(".pdf")
+    app.page.fill("#q", "bao tri")
+    app.page.wait_for_timeout(1200)
+    app.page.click("#rows tr .open-btn")
+    app.page.wait_for_timeout(5000)
+    app.shot("095_mo_bang_phan_mem_tren_may")
+    toast = app.page.locator("#toast").inner_text()
+    name = os.path.basename(exe).lower()
+    lines = _cmdlines(os.path.basename(exe)) if exe else ""
+    (SCREENS / "095_mo_tep.txt").write_text(f"pdf mặc định: {exe}\nthông báo: {toast}\n{lines[-3000:]}", "utf-8")
+    assert "Đã mở tệp" in toast, toast
+    if name in ("msedge.exe", "chrome.exe", "acrobat.exe", "acrord32.exe", "foxitpdfreader.exe", "sumatrapdf.exe"):
+        assert "trang 3" in toast and ("page=3" in lines or "-page 3" in lines), lines[-1500:]
+    else:
+        assert "hãy tới trang 3" in toast
+
+
+def test_096_mo_word_bang_phan_mem_tren_may(app):
+    """Bấm đúp STT của văn bản Word: Windows mở bằng phần mềm đặt cho .docx (máy CI có thể chưa có Word)."""
+    app.page.fill("#q", "")
+    app.page.wait_for_timeout(800)
+    app.page.locator("#rows tr", has_text="12/HĐ-2024").locator("td").nth(1).dblclick()
+    app.page.wait_for_timeout(3000)
+    toast = app.page.locator("#toast").inner_text()
+    (SCREENS / "096_mo_word.txt").write_text(f"docx mặc định: {__import__('qlvb.core.shell', fromlist=['x']).default_app('.docx')}\n{toast}", "utf-8")
+    assert "Đã mở tệp" in toast or "chưa có ứng dụng phù hợp" in toast, toast
+
+
 # ------------------------------------------------------------------ 7. đóng và mở lại
 def test_10_dong_mo_lai_du_lieu_con_nguyen(app, tmp_path_factory):
     n = app.api("/docs?limit=1")["total"]
