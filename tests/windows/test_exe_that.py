@@ -51,9 +51,10 @@ def _free_port():
 
 
 class RealApp:
-    def __init__(self, root):
+    def __init__(self, root, cdp_port=None):
         self.root = Path(root)
-        self.cdp_port = _free_port()
+        # mở lại phải dùng đúng cổng cũ: WebView2 từ chối dùng chung thư mục hồ sơ khi tham số khởi động khác nhau
+        self.cdp_port = cdp_port or _free_port()
         env = dict(os.environ)
         env["QLVB_REMOTE_DEBUG_PORT"] = str(self.cdp_port)
         self.proc = subprocess.Popen([os.environ["QLVB_EXE"], "--root", str(self.root)], env=env)
@@ -78,6 +79,7 @@ class RealApp:
                                  f"Tiến trình còn chạy: {self.proc.poll() is None}\nNhật ký:\n{tail}")
         self.errors = []
         self.page.on("pageerror", lambda e: self.errors.append(str(e)))
+        self.page.set_default_timeout(30000)
         self.page.wait_for_selector("#rows", state="attached", timeout=30000)
         self.page.wait_for_timeout(800)
 
@@ -413,7 +415,8 @@ def test_09_keo_tha_tu_explorer(app, mau):
 def test_10_dong_mo_lai_du_lieu_con_nguyen(app, tmp_path_factory):
     n = app.api("/docs?limit=1")["total"]
     app.close()
-    a2 = RealApp(app.root)
+    time.sleep(3)  # chờ các tiến trình msedgewebview2 của lần trước thoát hẳn
+    a2 = RealApp(app.root, app.cdp_port)
     try:
         assert a2.api("/docs?limit=1")["total"] == n
         assert a2.api("/docs?q=loai:quyet")["total"] == 1  # chữ gõ kiểu Unikey đã lưu bền
