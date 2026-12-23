@@ -369,3 +369,10 @@ def test_tham_so_loc_la_khong_loi_may_chu(kho, params):
     r = kho.get("/docs", params=params)
     assert_no_500(r)
     assert r.status_code == 200
+
+
+def test_doan_trich_khong_lan_sang_trang_khac(kho):
+    h = kho.get(f"/docs/{kho.ids['bc1.pdf']}/hits", params={"q": "may cnc"}).json()
+    p1, p3 = h["hits"]
+    assert "Kien nghi" not in p1["text"] and "phan mo dau" in p1["text"]
+    assert "do kiem" not in p3["text"] and p3["text"].startswith("Kien nghi")

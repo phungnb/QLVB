@@ -217,7 +217,21 @@ def test_03_tim_cu_phap_va_nhay_trang_pdf(app):
     app.page.locator("#hitsSec [data-hit]").nth(1).click()
     app.page.wait_for_timeout(2500)  # trình xem PDF của WebView2 nạp lại ở trang 3
     assert "#page=3" in app.page.locator("#detail .preview iframe").get_attribute("src")
+    # trình xem PDF của WebView2 có thật sự hiện tệp không (ảnh chụp trước đây thấy khung trắng)
+    frame = app.page.locator("#detail .preview iframe").element_handle().content_frame()
+    end, info = time.time() + 15, None
+    while time.time() < end:
+        try:
+            info = frame.evaluate("({ct: document.contentType, embed: (document.querySelector('embed') || {}).type || ''})")
+            if info["ct"] == "application/pdf":
+                break
+        except Exception as e:
+            info = {"err": str(e)}
+        time.sleep(1)
+    (SCREENS / "03_pdf_frame.txt").write_text(repr(info), "utf-8")
+    time.sleep(3)
     app.shot("03_nhay_trang_pdf")
+    assert info and info.get("ct") == "application/pdf", f"Khung xem trước không nạp PDF: {info}"
 
 
 # ------------------------------------------------------------------ 3. gõ tiếng Việt

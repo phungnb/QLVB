@@ -183,9 +183,16 @@ class SearchMixin:
     @staticmethod
     def _cut(body, a, b, width):
         s, e = max(0, a - width), min(len(body), b + width)
+        # không cắt lấn sang trang khác: đoạn trích ghi "Trang 3" thì chỉ chứa chữ của trang 3
+        pf = body.rfind("\f", s, a)
+        if pf >= 0:
+            s = pf + 1
+        nf = body.find("\f", b, e)
+        if nf >= 0:
+            e = nf
         clean = lambda x: re.sub(r"\s+", " ", x)
-        return (("…" if s else "") + clean(body[s:a]) + "[[" + clean(body[a:b]) + "]]" + clean(body[b:e])
-                + ("…" if e < len(body) else ""))
+        return (("…" if s and body[s - 1] != "\f" else "") + clean(body[s:a]) + "[[" + clean(body[a:b]) + "]]" + clean(body[b:e])
+                + ("…" if e < len(body) and body[e] != "\f" else ""))
 
     def _snippet(self, row, terms, width=70):
         if not row.get("file_id"):

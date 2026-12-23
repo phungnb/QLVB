@@ -135,3 +135,8 @@ td .snip .pg{color:var(--ink);font-weight:600;margin-right:4px}
 #pvText mark.on{background:#FFB020}
 .syntax td{padding:3px 8px;vertical-align:top}
 .syntax code{background:#F2F2EE;padding:1px 4px;border-radius:3px}
+
+/* màn hình hẹp (1024 px, hoặc 1366 px phóng to 125-150%): thanh công cụ xuống dòng thay vì bóp chữ thành cột */
+.toolbar{flex-wrap:wrap;row-gap:6px}
+.toolbar .ttl{white-space:nowrap}
+#count{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:100%}
