@@ -1,6 +1,7 @@
 """Văn bản: nạp tệp, STT, phiên bản, quét ổ đĩa, sửa thông tin, đổi tên tệp, chuyển thư mục an toàn (pending_ops)."""
 import datetime
 import json
+import logging
 import os
 import re
 import shutil
@@ -15,6 +16,8 @@ from .extract import IMAGE_EXT, extract, suggest_meta
 
 SYSTEM_DIRS = {"system volume information", "node_modules", "__pycache__", "windows", "program files",
                "program files (x86)", "programdata", "appdata", "recovery", "config.msi"}
+
+log = logging.getLogger(__name__)
 
 
 def _valid_date(v):
@@ -315,7 +318,11 @@ class DocumentMixin:
                     self.audit("UPDATE", i, **fields)
             if {"doc_number", "summary"} & fields.keys():
                 for i in ids:
-                    self.sync_filename(i)
+                    try:
+                        self.sync_filename(i)
+                    except QlvbError as e:
+                        # thông tin đã lưu; chỉ tên tệp chưa đổi được vì tệp đang mở. Lần sửa sau sẽ đổi lại.
+                        log.info("Chưa đổi tên tệp của văn bản %s: %s", i, e)
             if "expiry_date" in fields:
                 if "validity" not in fields and (not fields["expiry_date"] or
                                                  fields["expiry_date"] >= datetime.date.today().isoformat()):
@@ -338,6 +345,31 @@ class DocumentMixin:
                 new_rel = self._target_name(d, folder["rel_dir"], f["ext"], f["version_no"], exclude_file_id=f["id"])
                 if new_rel != f["rel_path"]:
                     self._move_file(f, new_rel)
+
+    def _relocate(self, moves):
+        """Chuyển cả nhóm tệp của một văn bản: một tệp hỏng (đang mở) thì trả các tệp đã chuyển về chỗ cũ,
+        để dữ liệu và tệp trên đĩa không bao giờ lệch nhau. moves = [(file_row, dst_rel)]."""
+        done = []
+        try:
+            for f, dst in moves:
+                if dst == f["rel_path"]:
+                    continue
+                self._move_file(f, dst)
+                done.append((f["id"], f["rel_path"]))
+        except QlvbError:
+            for fid, old in reversed(done):
+                try:
+                    self._move_file(self.q1("SELECT * FROM files WHERE id=?", (fid,)), old)
+                except QlvbError:
+                    log.exception("Không trả được tệp %s về %s", fid, old)
+            raise
+
+    @staticmethod
+    def _batch_result(ok, errors, verb):
+        if errors:
+            head = f"Đã {verb} {ok} văn bản. " if ok else ""
+            raise QlvbError(head + f"Chưa {verb} được {len(errors)}: " + errors[0])
+        return ok
 
     def _move_file(self, f, dst_rel):
         """Di chuyển một tệp trong kho có nhật ký (pending_ops). Gọi khi đang giữ self.lock."""
@@ -390,15 +422,22 @@ class DocumentMixin:
         """Chuyển văn bản sang thư mục. save_rule = {'kind':..., 'pattern':...} để nhớ quy tắc."""
         with self.lock:
             folder = self.folder(folder_id)
+            ok, errors = 0, []
             for i in ids:
                 d = self.get_doc(i)
                 if d["is_deleted"]:
                     continue
+                d["folder_id"] = folder_id
+                files = self.q("SELECT * FROM files WHERE document_id=? AND rel_path IS NOT NULL", (i,))
+                try:  # chuyển tệp trước, ghi dữ liệu sau: tệp đang mở thì văn bản giữ nguyên thư mục cũ
+                    self._relocate([(f, self._target_name(d, folder["rel_dir"], f["ext"], f["version_no"],
+                                                          exclude_file_id=f["id"])) for f in files])
+                except QlvbError as e:
+                    errors.append(str(e)); continue
                 with self.tx():
                     self.db.execute("UPDATE documents SET folder_id=?, updated_at=? WHERE id=?", (folder_id, now_iso(), i))
                     self.audit("MOVE", i, to=folder["rel_dir"])
-                d["folder_id"] = folder_id
-                for f in self.q("SELECT * FROM files WHERE document_id=? AND rel_path IS NOT NULL", (i,)):
-                    self._move_file(f, self._target_name(d, folder["rel_dir"], f["ext"], f["version_no"], exclude_file_id=f["id"]))
+                ok += 1
             if save_rule and save_rule.get("pattern"):
                 self.add_rule(folder_id, save_rule.get("kind", "NUMBER_CONTAINS"), save_rule["pattern"])
+            self._batch_result(ok, errors, "chuyển")

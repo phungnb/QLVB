@@ -22,31 +22,42 @@ class LifecycleMixin:
 
     def trash_docs(self, ids):
         with self.lock:
+            ok, errors = 0, []
             for i in ids:
                 d = self.get_doc(i)
                 if d["is_deleted"]:
                     continue
+                files = self.q("SELECT * FROM files WHERE document_id=? AND rel_path IS NOT NULL", (i,))
+                try:
+                    self._relocate([(f, f"{TRASH_DIR}/{f['id']}_{os.path.basename(f['rel_path'])}") for f in files])
+                except QlvbError as e:
+                    errors.append(str(e)); continue
                 with self.tx():
                     self.db.execute("UPDATE documents SET is_deleted=1, deleted_at=? WHERE id=?", (now_iso(), i))
                     self.audit("TRASH", i)
-                for f in self.q("SELECT * FROM files WHERE document_id=? AND rel_path IS NOT NULL", (i,)):
-                    base = os.path.basename(f["rel_path"])
-                    self._move_file(f, f"{TRASH_DIR}/{f['id']}_{base}")
+                ok += 1
+            self._batch_result(ok, errors, "xóa")
 
     def restore_docs(self, ids):
         with self.lock:
+            ok, errors = 0, []
             for i in ids:
                 d = self.get_doc(i)
                 if not d["is_deleted"]:
                     continue
                 folder = self.folder(d["folder_id"])
+                files = self.q("SELECT * FROM files WHERE document_id=? AND rel_path IS NOT NULL", (i,))
+                try:
+                    self._relocate([(f, self._target_name(d, folder["rel_dir"], f["ext"], f["version_no"],
+                                                          exclude_file_id=f["id"])) for f in files])
+                except QlvbError as e:
+                    errors.append(str(e)); continue
                 with self.tx():
                     self.db.execute("UPDATE documents SET is_deleted=0, deleted_at=NULL WHERE id=?", (i,))
                     self.audit("RESTORE", i)
-                for f in self.q("SELECT * FROM files WHERE document_id=? AND rel_path IS NOT NULL", (i,)):
-                    self._move_file(f, self._target_name(d, folder["rel_dir"], f["ext"], f["version_no"], exclude_file_id=f["id"]))
-                with self.tx():
                     self._reindex(i)
+                ok += 1
+            self._batch_result(ok, errors, "khôi phục")
 
     def purge_trash(self, older_than_days=TRASH_DAYS, ids=None):
         """Xóa vĩnh viễn. Mặc định chỉ văn bản đã ở thùng rác quá 30 ngày."""

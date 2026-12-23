@@ -256,3 +256,94 @@ def test_xoa_khi_tep_dang_mo(user, monkeypatch, two):
     r = user.post("/docs/trash", {"ids": [two[0]]})
     assert_no_500(r)
     monkeypatch.setattr(os, "replace", real)
+
+
+# ---------------------------------------------------------------- tệp đang mở: dữ liệu không được lệch với tệp trên đĩa
+# (lỗi lộ ra khi thử QLVB.exe thật trên Windows: báo "đang mở" nhưng văn bản vẫn bị đổi thư mục)
+def _lock(monkeypatch, store, doc_id):
+    """Khóa đúng tệp của một văn bản, giống Word giữ tệp."""
+    with store.lock:
+        f = store.q1("SELECT * FROM files WHERE id=(SELECT current_file_id FROM documents WHERE id=?)", (doc_id,))
+    victim = os.path.normcase(store.abs_path(f))
+    real = os.replace
+
+    def locked(src, dst):
+        if os.path.normcase(os.path.abspath(src)) == victim:
+            raise PermissionError(32, "The process cannot access the file because it is being used")
+        return real(src, dst)
+    monkeypatch.setattr(os, "replace", locked)
+    return real
+
+
+def test_chuyen_thu_muc_tep_dang_mo_van_ban_giu_thu_muc_cu(user, monkeypatch, two):
+    fid = user.new_folder("A").json()["id"]
+    before = user.doc(two[0])["folder_id"]
+    real = _lock(monkeypatch, user.store, two[0])
+    r = user.post("/docs/move", {"ids": [two[0]], "folder_id": fid})
+    assert r.status_code == 400 and "đang mở" in r.json()["error"]
+    assert user.doc(two[0])["folder_id"] == before
+    monkeypatch.setattr(os, "replace", real)
+    assert user.post("/docs/move", {"ids": [two[0]], "folder_id": fid}).status_code == 200
+    assert user.doc(two[0])["folder_id"] == fid
+
+
+def test_chuyen_nhieu_van_ban_mot_tep_dang_mo(user, monkeypatch, two):
+    fid = user.new_folder("A").json()["id"]
+    real = _lock(monkeypatch, user.store, two[0])
+    r = user.post("/docs/move", {"ids": list(two), "folder_id": fid})
+    assert r.status_code == 400
+    msg = r.json()["error"]
+    assert "Đã chuyển 1 văn bản" in msg and "Chưa chuyển được 1" in msg
+    assert user.doc(two[0])["folder_id"] != fid and user.doc(two[1])["folder_id"] == fid
+    monkeypatch.setattr(os, "replace", real)
+
+
+def test_xoa_tep_dang_mo_van_ban_khong_vao_thung_rac(user, monkeypatch, two):
+    real = _lock(monkeypatch, user.store, two[0])
+    r = user.post("/docs/trash", {"ids": [two[0]]})
+    assert r.status_code == 400 and "đang mở" in r.json()["error"]
+    assert not user.doc(two[0])["is_deleted"]
+    assert user.docs()["total"] == 2
+    monkeypatch.setattr(os, "replace", real)
+
+
+def test_khoi_phuc_tep_dang_mo_van_ban_o_lai_thung_rac(user, monkeypatch, two):
+    user.post("/docs/trash", {"ids": [two[0]]})
+    real = _lock(monkeypatch, user.store, two[0])
+    r = user.post("/docs/restore", {"ids": [two[0]]})
+    assert r.status_code == 400
+    assert user.doc(two[0])["is_deleted"]
+    monkeypatch.setattr(os, "replace", real)
+    assert user.post("/docs/restore", {"ids": [two[0]]}).status_code == 200
+    assert not user.doc(two[0])["is_deleted"]
+
+
+def test_van_ban_nhieu_phien_ban_mot_ban_dang_mo_tra_cac_ban_khac_ve(user, monkeypatch, two, src):
+    fid = user.new_folder("A").json()["id"]
+    user.post("/docs/move", {"ids": [two[0]], "folder_id": fid})
+    make_docx(src / "v2.docx", ["Bản sửa lần 2"])
+    assert user.post(f"/docs/{two[0]}/version", {"path": str(src / "v2.docx")}).status_code == 200
+    fid2 = user.new_folder("B").json()["id"]
+    paths_before = {f["id"]: f["rel_path"] for f in user.doc(two[0])["files"]}
+    real = _lock(monkeypatch, user.store, two[0])  # khóa bản hiện hành (v2), bản v1 chuyển được
+    r = user.post("/docs/move", {"ids": [two[0]], "folder_id": fid2})
+    assert r.status_code == 400
+    d = user.doc(two[0])
+    assert d["folder_id"] == fid
+    assert {f["id"]: f["rel_path"] for f in d["files"]} == paths_before
+    for f in d["files"]:
+        assert os.path.isfile(user.store.abs_path(f))
+    monkeypatch.setattr(os, "replace", real)
+
+
+def test_sua_so_ky_hieu_khi_tep_dang_mo_van_luu_thong_tin(user, monkeypatch, two):
+    fid = user.new_folder("A").json()["id"]
+    user.post("/docs/move", {"ids": [two[0]], "folder_id": fid})
+    real = _lock(monkeypatch, user.store, two[0])
+    r = user.edit([two[0]], doc_number="99/QĐ-MOI")
+    assert r.status_code == 200, "Sửa thông tin phải lưu được dù tệp đang mở (chỉ tên tệp đổi sau)"
+    assert user.doc(two[0])["doc_number"] == "99/QĐ-MOI"
+    monkeypatch.setattr(os, "replace", real)
+    user.edit([two[0]], doc_number="99/QĐ-MOI2")
+    cur = next(f for f in user.doc(two[0])["files"] if f["id"] == user.doc(two[0])["current_file_id"])
+    assert "99" in cur["rel_path"]

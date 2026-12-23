@@ -11,8 +11,16 @@
 - Gõ nhiều từ không ngoặc kép: ưu tiên tô cả cụm, không có cụm mới tô từng từ.
 - Xuất danh sách kết quả tìm ra Excel, giữ thứ tự đang xem, kèm cột trang và đoạn có từ khóa.
 
+### Sửa lỗi (phát hiện khi thử QLVB.exe thật trên Windows)
+- Chuyển thư mục, xóa vào thùng rác, khôi phục khi tệp đang mở trong Word: báo "đang mở" nhưng dữ liệu vẫn đổi,
+  văn bản nằm một nơi còn tệp nằm nơi khác. Nay chuyển tệp trước, ghi dữ liệu sau; văn bản nhiều phiên bản
+  hỏng giữa chừng thì trả các tệp đã chuyển về chỗ cũ; chọn nhiều văn bản thì chuyển được bao nhiêu báo bấy nhiêu.
+- Sửa số ký hiệu/trích yếu khi tệp đang mở: thông tin vẫn lưu, không báo lỗi (tên tệp đổi ở lần sửa sau).
+- Nhật ký bị lấp bởi hàng chục lỗi vô hại "window.native" của pywebview mỗi lần mở cửa sổ.
+- Kiểm thử chập chờn trên Windows: tệp docx mẫu đổi byte khi tạo vắt qua mốc 2 giây.
+
 ### Kiểm thử
-- Nhóm 12: 135 tình huống tìm nâng cao; 11 ca giao diện mới.
+- Nhóm 12: 135 tình huống tìm nâng cao; 11 ca giao diện mới; 6 ca tệp đang mở kiểm cả trạng thái dữ liệu.
 - `tests/windows`: đóng vai người dùng với QLVB.exe thật trên Windows (WebView2, hộp thoại Mở tệp, gõ kiểu Unikey,
   IME, tệp bị khóa kiểu Word, máy scan ghi chậm/tệp tạm, kéo-thả từ Explorer), chụp màn hình.
 
