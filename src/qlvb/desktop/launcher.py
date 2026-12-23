@@ -62,7 +62,7 @@ def open_window(url, ctx, root):
     bridge = Bridge()
     win = webview.create_window("QLVB - Quản lý văn bản", url, js_api=bridge, width=1440, height=900,
                                 min_size=(1024, 640), text_select=True)
-    bridge.window = win
+    bridge._window = win  # tên có "_": pywebview không duyệt vào cửa sổ (xem bridge.py)
 
     def on_start():
         # Kéo-thả từ Explorer: pywebview đưa đường dẫn thật vào pywebviewFullPath

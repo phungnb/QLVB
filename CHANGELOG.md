@@ -6,6 +6,8 @@
 - Đang tìm kiếm thì PDF mở thẳng đúng trang có từ khóa với Edge, Chrome, Cốc Cốc, Firefox, Adobe, Foxit, SumatraPDF;
   phần mềm khác mở trang đầu và QLVB nhắc số trang. Từ khóa được lọc ký tự trước khi đưa vào dòng lệnh.
 - Cột Tệp rộng hơn để nút "Mở" không bị che.
+- Sửa lỗi thỉnh thoảng nút "+ Nạp tệp" và "Chọn thư mục" không phản hồi sau khi mở phần mềm (2 trong khoảng 9 lần
+  chạy thử trên Windows): pywebview duyệt cả cây đối tượng cửa sổ qua cầu nối JS và có lúc treo. Cầu nối nay chỉ lộ 2 hàm.
 
 ## 0.4.0 (23/12/2026)
 
