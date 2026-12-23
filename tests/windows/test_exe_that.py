@@ -146,6 +146,36 @@ def mau(tmp_path_factory):
     return d
 
 
+# ------------------------------------------------------------------ 0. chẩn đoán (ghi ra reports/screens/chan_doan.txt)
+def _top_windows():
+    import win32gui
+    import win32process
+    out = []
+
+    def cb(h, _):
+        if win32gui.IsWindowVisible(h):
+            out.append((win32gui.GetWindowText(h), win32gui.GetClassName(h), win32process.GetWindowThreadProcessId(h)[1]))
+    win32gui.EnumWindows(cb, None)
+    return out
+
+
+def test_00_chan_doan(app):
+    SCREENS.mkdir(parents=True, exist_ok=True)
+    lines = [f"exe pid={app.proc.pid} còn chạy={app.proc.poll() is None}", f"url={app.page.url}",
+             f"pywebview={app.js('typeof window.pywebview')}", f"title={app.page.title()}"]
+    try:
+        lines += [f"cửa sổ: {t!r} | {c} | pid {p}" for t, c, p in _top_windows()]
+    except Exception as e:
+        lines.append(f"không liệt kê được cửa sổ: {e}")
+    log = app.root / "logs" / "qlvb.log"
+    lines.append("---- qlvb.log ----")
+    lines.append(log.read_text("utf-8", "replace")[-3000:] if log.exists() else "(không có)")
+    txt = "\n".join(lines)
+    (SCREENS / "chan_doan.txt").write_text(txt, "utf-8")
+    print(txt)
+    app.shot("00_chan_doan")
+
+
 # ------------------------------------------------------------------ 1. cửa sổ thật
 def test_01_cua_so_webview2_mo_duoc(app):
     assert app.page.locator("#title").inner_text() == "Tất cả văn bản"

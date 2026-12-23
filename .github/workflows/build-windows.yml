@@ -59,7 +59,7 @@ jobs:
           QLVB_SCREENS: ${{ github.workspace }}\reports\screens
         run: |
           .venv\Scripts\python.exe -m pip install --quiet playwright==1.66.1 pywinauto==0.6.9
-          .venv\Scripts\python.exe -X utf8 -m pytest tests/windows -v -p no:cacheprovider -o faulthandler_timeout=150 --junitxml=reports/junit-winexe.xml
+          .venv\Scripts\python.exe -X utf8 -m pytest tests/windows -v -s -p no:cacheprovider -o faulthandler_timeout=150 --junitxml=reports/junit-winexe.xml
       - name: Tóm tắt thử QLVB.exe thật
         if: always()
         continue-on-error: true
@@ -80,4 +80,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = "build-$env:GITHUB_RUN_NUMBER"
-          gh release create $tag QLVB-portable-win64.zip --title "QLVB bản thử nội bộ $tag" --notes "Bản build tự động từ commit $env:GITHUB_SHA. Giải nén, chạy QLVB.exe. Xem HUONG_DAN.txt." --prerelease --target $env:GITHUB_SHA
+          $files = @("QLVB-portable-win64.zip")
+          if (Test-Path reports) { Compress-Archive -Path reports\* -DestinationPath thu-tren-windows-anh-va-bao-cao.zip -Force; $files += "thu-tren-windows-anh-va-bao-cao.zip" }
+          gh release create $tag @files --title "QLVB bản thử nội bộ $tag" --notes "Bản build tự động từ commit $env:GITHUB_SHA. Giải nén, chạy QLVB.exe. Xem HUONG_DAN.txt." --prerelease --target $env:GITHUB_SHA
