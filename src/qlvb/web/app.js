@@ -68,6 +68,10 @@ async function loadState() {
   $("#trashBadge").textContent = st.stats.trash;
   $("#reconBadge").textContent = st.stats.reconcile;
   $("#expBadge").textContent = st.stats.expiring || 0;
+  const tasks = st.stats.tasks || {};
+  $("#dueOverdueBadge").textContent = tasks.overdue || 0;
+  $("#dueTodayBadge").textContent = tasks.today || 0;
+  $("#dueWeekBadge").textContent = tasks.week || 0;
   $("#navExp").hidden = !st.stats.expiring && S.view.kind !== "expiring";
   $("#navRecon").hidden = !st.stats.reconcile;
   const b = $("#banner");
@@ -77,7 +81,8 @@ async function loadState() {
     : st.stats.ocr_pending ? `OCR nền: ${st.stats.ocr_pending} tệp chờ${o ? ` · đang chạy trang ${o.ocr_progress || "…"}` : ""}` : "";
   renderTree(); renderTags(); fillSelects();
   for (const [id, k] of [["#dlType", "doc_type"], ["#dlIssuer", "issuer"], ["#dlSigner", "signer"]])
-    $(id).innerHTML = ((st.common || {})[k] || []).map((v) => `<option value="${esc(v)}">`).join("");
+    if ($(id)) $(id).innerHTML = ((st.common || {})[k] || []).map((v) => `<option value="${esc(v)}">`).join("");
+  const dlA = $("#dlAssignee"); if (dlA) dlA.innerHTML = ((st.common || {}).assignee || []).map((v) => `<option value="${esc(v)}">`).join("");
   // tác vụ nền xong thì tải lại danh sách
   for (const j of st.jobs) {
     if (S.jobs.has(j.id) && j.status !== "RUNNING") { S.jobs.delete(j.id); onJobDone(j); }
@@ -123,6 +128,9 @@ function renderTree() {
   $("#navPool").classList.toggle("active", S.view.kind === "pool");
   $("#navTrash").classList.toggle("active", S.view.kind === "trash");
   $("#navExp").classList.toggle("active", S.view.kind === "expiring");
+  $("#navDueOverdue").classList.toggle("active", S.view.kind === "due" && S.view.due === "overdue");
+  $("#navDueToday").classList.toggle("active", S.view.kind === "due" && S.view.due === "today");
+  $("#navDueWeek").classList.toggle("active", S.view.kind === "due" && S.view.due === "week");
 }
 
 function renderTags() {
@@ -163,6 +171,7 @@ function viewTitle() {
   if (v.kind === "folder") return folderMap().get(v.folder_id)?.name || "Thư mục";
   if (v.kind === "tag") return "#" + v.tag;
   if (v.kind === "expiring") return "Sắp hết hiệu lực trong 30 ngày";
+  if (v.kind === "due") return { overdue: "Việc quá hạn", today: "Việc đến hạn hôm nay", week: "Việc đến hạn trong 7 ngày tới" }[v.due] || "Việc cần xử lý";
   return S.q ? "Kết quả tìm trong toàn kho" : "Tất cả văn bản";
 }
 
@@ -176,6 +185,7 @@ function queryParams() {
   if (v.kind === "pool") p.folder_id = S.state.pool_id;
   if (v.kind === "trash") p.trash = true;
   if (v.kind === "expiring") p.expiring = 30;
+  if (v.kind === "due") p.due = v.due;
   if (v.tag) p.tag = v.tag;
   for (const [k, id] of [["validity", "#fValidity"], ["flow", "#fFlow"], ["year", "#fYear"], ...ADV]) {
     let val = $(id).value.trim();
@@ -216,6 +226,15 @@ async function loadRows(append = false) {
   renderRows();
 }
 
+function duePill(r) {
+  if (!r.due_date) return "";
+  if (r.task_status === "DA_XONG") return ` <span class="pill v-CON_HIEU_LUC">Đã xong · hạn ${fmtDate(r.due_date)}</span>`;
+  const today = new Date(); const t = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const cls = r.due_date < t ? "pill due-over" : r.due_date === t ? "pill due-today" : "pill";
+  const label = r.due_date < t ? `Quá hạn ${fmtDate(r.due_date)}` : `Hạn ${fmtDate(r.due_date)}`;
+  return ` <span class="${cls}">${label}${r.assignee ? " · " + esc(r.assignee) : ""}</span>`;
+}
+
 function renderRows() {
   const E = S.state.enums;
   const tb = $("#rows");
@@ -227,7 +246,7 @@ function renderRows() {
       <td class="muted">${esc(r.stt)}</td>
       <td class="ed" data-f="doc_number" style="font-weight:600">${esc(r.doc_number)}</td>
       <td class="ed" data-f="doc_date">${esc(fmtDate(r.doc_date))}</td>
-      <td class="ed" data-f="summary" title="${esc(r.summary)}">${esc(r.summary)}${snip}</td>
+      <td class="ed" data-f="summary" title="${esc(r.summary)}">${esc(r.summary)}${duePill(r)}${snip}</td>
       <td class="ed" data-f="doc_type">${esc(r.doc_type)}</td>
       <td class="ed" data-f="validity"><span class="pill v-${r.validity}" ${r.expiry_date ? `title="Hết hiệu lực ngày ${fmtDate(r.expiry_date)}"` : ""}>${r.expiry_date && r.validity === "CON_HIEU_LUC" ? `Đến ${fmtDate(r.expiry_date).slice(0, 5)}` : esc(E.validity[r.validity] || r.validity)}</span></td>
       <td class="c-st"><div class="st-cell"><span class="${warn ? "st-warn" : "muted"}" title="${esc(st)}">${esc(st)}</span>${r.file_id && r.file_state !== "MISSING" ? ` <button class="open-btn" data-open="${r.file_id}" data-page="${r.snippet_page || ""}" title="Mở bằng phần mềm có sẵn trên máy${r.snippet_page ? ", tới trang " + r.snippet_page : ""}">Mở</button>` : ""}</div></td></tr>`;
@@ -244,7 +263,7 @@ function renderBatch() {
   const n = S.sel.size, trash = S.view.kind === "trash";
   $("#batch").hidden = n === 0;
   $("#batchN").textContent = `Đã chọn ${n}`;
-  for (const id of ["#bMove", "#bNewFolder", "#bValidity", "#bFlow", "#bType", "#bTag", "#bTrash"]) $(id).hidden = trash;
+  for (const id of ["#bMove", "#bNewFolder", "#bValidity", "#bFlow", "#bType", "#bTag", "#bTrash", "#bDone"]) $(id).hidden = trash;
   $("#bRestore").hidden = !trash; $("#bPurge").hidden = !trash;
 }
 
@@ -353,6 +372,7 @@ const SYNTAX = `<h2>Mẹo tìm nhanh</h2><div class="body">
     <tr><td><code>nam:2024</code></td><td>Năm của ngày văn bản</td></tr>
     <tr><td><code>duoi:pdf</code></td><td>Dạng tệp: pdf, word, excel, anh</td></tr>
     <tr><td><code>nhan:gấp</code></td><td>Có nhãn #gấp</td></tr>
+    <tr><td><code>han:qua-han</code></td><td>Hạn xử lý: han:qua-han, han:hom-nay, han:7-ngay, han:da-xong, han:15/01/2027</td></tr>
   </table>
   <p>Ví dụ: <code>thanh lý loai:"hợp đồng" tu:2023 duoi:pdf</code></p>
   <p class="muted">Bấm vào một văn bản trong kết quả: ô “Vị trí có từ khóa” liệt kê từng chỗ xuất hiện. Với PDF, bấm để nhảy tới đúng trang.</p>
@@ -413,6 +433,11 @@ async function showDetail(id) {
       <label>Có hiệu lực từ</label>${inp("effective_date", fmtDate(d.effective_date), "dd/mm/yyyy")}
       <label>Hết hiệu lực</label><div>${inp("expiry_date", fmtDate(d.expiry_date), "dd/mm/yyyy (trống = không thời hạn)")}
         <div class="muted" style="font-size:12px">Qua ngày này, văn bản tự chuyển sang “Hết hiệu lực”.</div></div>
+      <label>Hạn xử lý</label><div>${inp("due_date", fmtDate(d.due_date), "dd/mm/yyyy (trống = không hạn)")}
+        <div class="muted" style="font-size:12px">Máy tự gợi ý từ nội dung khi nạp (ví dụ “trước ngày 15/01/2027”), sửa tay được.</div></div>
+      <label>Trạng thái</label>${sel("task_status", E.task_status || { CHUA_XU_LY: "Chưa xử lý", DA_XONG: "Đã xong" }, d.task_status || "CHUA_XU_LY")}
+      <label>Người xử lý</label><div><input data-k="assignee" list="dlAssignee" value="${esc(d.assignee || "")}" placeholder="Tên người phụ trách (tùy chọn)"><datalist id="dlAssignee"></datalist></div>
+      ${!trash && d.task_status !== "DA_XONG" ? `<label></label><div><button data-a="done" class="primary">Đánh dấu xong</button></div>` : ""}
       <label>Ghi chú</label><textarea data-k="notes" rows="2">${esc(d.notes)}</textarea>
     </div>
     <div class="sec"><h3>Nhãn</h3><div class="row">${d.tags.map((t) => `<span class="tag">#${esc(t.name)} <button class="link" data-untag="${esc(t.name)}" aria-label="Bỏ nhãn" style="height:auto;padding:0">×</button></span>`).join("")}
@@ -448,11 +473,12 @@ async function showDetail(id) {
     const save = async () => {
       let v = el.value.trim(); const k = el.dataset.k;
       try {
-        if (["doc_date", "received_date", "effective_date", "expiry_date"].includes(k)) v = parseDate(v);
+        if (["doc_date", "received_date", "effective_date", "expiry_date", "due_date"].includes(k)) v = parseDate(v);
         if (v === (d[k] || "")) return;
         await api("/docs", { method: "PATCH", body: { ids: [id], fields: { [k]: v } } });
         d[k] = v; const row = S.rows.find((r) => r.id === id); if (row && k in row) { row[k] = v; renderRows(); }
         if (k === "flow" || k === "expiry_date" || k === "doc_number") { showDetail(id); if (k === "expiry_date") { loadRows(); loadState(); } }
+        if (k === "due_date" || k === "task_status" || k === "assignee") { loadRows(); loadState(); if (k === "task_status") showDetail(id); }
       } catch (e) { toast(e.message, true); }
     };
     el.addEventListener(el.tagName === "SELECT" ? "change" : "blur", save);
@@ -477,6 +503,7 @@ async function showDetail(id) {
     }
     else if (b.dataset.a === "ocr") { await post(`/files/${f.id}/ocr`); toast("Đã xếp vào hàng đợi OCR"); }
     else if (b.dataset.a === "restore") { await post("/docs/restore", { ids: [id] }); toast("Đã khôi phục"); loadRows(); loadState(); }
+    else if (b.dataset.a === "done") { await post("/docs/done", { ids: [id] }); toast("Đã đánh dấu xong"); showDetail(id); loadRows(); loadState(); }
   });
 }
 
@@ -490,7 +517,7 @@ async function gotoDoc(id) {
 const HIST = { IMPORT: "Nạp vào kho", UPDATE: "Sửa thông tin", MOVE: "Chuyển thư mục", TRASH: "Xóa vào thùng rác", RESTORE: "Khôi phục",
   TAGS: "Đổi nhãn", ADD_VERSION: "Thêm phiên bản", SET_VERSION: "Đổi bản hiện hành", RELATION_ADD: "Thêm quan hệ",
   MODIFIED_EXTERNALLY: "Tệp bị sửa ngoài ứng dụng", RELINKED: "Tự nối lại tệp đổi tên", OPEN_EXTERNAL: "Mở bằng ứng dụng ngoài",
-  RELINK_MANUAL: "Nối tệp thủ công", RELINK_PICK: "Trỏ lại tệp" };
+  RELINK_MANUAL: "Nối tệp thủ công", RELINK_PICK: "Trỏ lại tệp", TASK_DONE: "Đánh dấu đã xong" };
 const RECON_LABEL = { MODIFIED: "sửa ngoài ứng dụng", RELINKED: "tự nối lại", MISSING: "mất tệp", SUGGEST_LINK: "cần xác nhận", DUPLICATE: "bản sao trùng", NEW: "tệp lạ" };
 
 // ------------------------------------------------------------------ hộp thoại
@@ -730,6 +757,8 @@ function bind() {
   });
   $("#navPool").onclick = () => { clearSearch(); S.view = { kind: "pool" }; S.sel.clear(); renderTree(); loadRows(); };
   $("#navExp").onclick = () => { clearSearch(); S.view = { kind: "expiring" }; S.sel.clear(); renderTree(); loadRows(); };
+  for (const [id, due] of [["#navDueOverdue", "overdue"], ["#navDueToday", "today"], ["#navDueWeek", "week"]])
+    $(id).onclick = () => { clearSearch(); S.view = { kind: "due", due }; S.sel.clear(); renderTree(); loadRows(); };
   $("#navTrash").onclick = () => { clearSearch(); S.view = { kind: "trash" }; S.sel.clear(); renderTree(); loadRows(); };
   $("#navRecon").onclick = () => guard(reconcileDialog);
   $("#btnNewFolder").onclick = () => guard(async () => { const n = await promptText("Thư mục mới", "Tên thư mục"); if (n) { await post("/folders", { name: n }); loadState(); } });
@@ -767,6 +796,8 @@ function bind() {
   $("#bValidity").onchange = (e) => guard(async () => { const v = e.target.value; e.target.value = ""; if (v) { await api("/docs", { method: "PATCH", body: { ids: ids(), fields: { validity: v } } }); loadRows(); } });
   $("#bFlow").onchange = (e) => guard(async () => { const v = e.target.value; e.target.value = ""; if (v) { await api("/docs", { method: "PATCH", body: { ids: ids(), fields: { flow: v } } }); loadRows(); } });
   $("#bType").onclick = () => guard(async () => { const v = await promptText("Gán loại văn bản", "Loại (ví dụ Quyết định, Hợp đồng)"); if (v) { await api("/docs", { method: "PATCH", body: { ids: ids(), fields: { doc_type: v } } }); loadRows(); } });
+  $("#bDone").onclick = () => guard(async () => { const r = await post("/docs/done", { ids: ids() });
+    S.sel.clear(); toast(`Đã đánh dấu xong ${r.done} văn bản`); loadState(); loadRows(); });
   $("#bTag").onclick = () => guard(async () => { const v = await promptText("Gán nhãn", "Tên nhãn"); if (v) { await post("/docs/tags", { ids: ids(), add: [v] }); loadState(); loadRows(); } });
   $("#bTrash").onclick = () => guard(async () => { if (!(await confirmBox("Xóa văn bản", `Chuyển ${S.sel.size} văn bản vào thùng rác? Có thể khôi phục trong 30 ngày.`, "Xóa"))) return;
     await post("/docs/trash", { ids: ids() }); S.sel.clear(); toast("Đã chuyển vào thùng rác"); loadState(); loadRows(); });

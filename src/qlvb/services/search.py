@@ -9,6 +9,8 @@ from ..core.vnnorm import fold, nfc, norm
 from .query import LABELS, ext_list, parse_date, parse_query
 
 COMPOUND = re.compile(r"\w+(?:[/\-.]\w+)+")
+DUE_LABELS = {"overdue": "Quá hạn", "today": "Hôm nay", "week": "7 ngày tới", "done": "Đã xong",
+              "open": "Chưa xử lý"}
 
 
 def _with_parts(text):
@@ -40,7 +42,7 @@ class SearchMixin:
         tags = " ".join(r["name"] for r in self.q(
             "SELECT t.name FROM tags t JOIN doc_tags dt ON dt.tag_id=t.id WHERE dt.document_id=?", (doc_id,)))
         meta = " ".join([d["stt"], d["doc_number"] or "", d["doc_type"] or "", d["summary"] or "", d["issuer"] or "",
-                         d["signer"] or "", d["notes"] or "", d["received_no"] or "", tags])
+                         d["signer"] or "", d["notes"] or "", d["received_no"] or "", d.get("assignee") or "", tags])
         body = self.file_text(d["current_file_id"]) if d["current_file_id"] else ""
         self.db.execute("INSERT INTO docs_fts(rowid,meta,body) VALUES(?,?,?)",
                         (doc_id, _with_parts(norm(meta)), _with_parts(norm(body))))
@@ -74,11 +76,12 @@ class SearchMixin:
 
     def list_docs(self, folder_id=None, q="", sort="new", validity=None, flow=None, year=None, tag=None,
                   trash=False, recursive=True, limit=200, offset=0, unclassified=False, state=None, expiring_days=None,
-                  date_from=None, date_to=None, doc_type=None, issuer=None, signer=None, doc_number=None, ext=None):
+                  date_from=None, date_to=None, doc_type=None, issuer=None, signer=None, doc_number=None, ext=None,
+                  due=None):
         text, qf, query_errors = parse_query(q or "")
         # bộ lọc gõ trong ô tìm (loai:..., tu:...) cộng dồn với bộ lọc chọn trên giao diện
         explicit = {"date_from": date_from, "date_to": date_to, "doc_type": doc_type, "issuer": issuer,
-                    "signer": signer, "doc_number": doc_number, "ext": ext, "year": year, "tag": tag}
+                    "signer": signer, "doc_number": doc_number, "ext": ext, "year": year, "tag": tag, "due": due}
         for k, v in explicit.items():
             if k in ("date_from", "date_to") and v:
                 d = parse_date(v, end=k == "date_to")
@@ -121,12 +124,29 @@ class SearchMixin:
             where.append(f"lower(f.ext) IN ({','.join('?' * len(exts))})"); args += exts
         if state:
             where.append("f.state=?"); args.append(state)
+        if qf.get("due"):
+            today = datetime.date.today()
+            t, week = today.isoformat(), (today + datetime.timedelta(days=7)).isoformat()
+            due_sql = {
+                "overdue": ("d.due_date!='' AND d.due_date<? AND d.task_status='CHUA_XU_LY'", [t]),
+                "today": ("d.due_date=? AND d.task_status='CHUA_XU_LY'", [t]),
+                "week": ("d.due_date!='' AND d.due_date>=? AND d.due_date<=? AND d.task_status='CHUA_XU_LY'", [t, week]),
+                "done": ("d.task_status='DA_XONG'", []),
+                "open": ("d.task_status='CHUA_XU_LY'", []),
+            }.get(qf["due"])
+            if due_sql:
+                where.append(due_sql[0]); args += due_sql[1]
+            elif re.fullmatch(r"\d{4}-\d{2}-\d{2}", qf["due"]):
+                where.append("d.due_date=?"); args.append(qf["due"])
+            else:
+                query_errors.append(f"Không hiểu hạn xử lý “{qf['due']}”")
         if expiring_days:
             today = datetime.date.today()
             where.append("d.expiry_date!='' AND d.expiry_date>=? AND d.expiry_date<=? AND d.validity='CON_HIEU_LUC'")
             args += [today.isoformat(), (today + datetime.timedelta(days=int(expiring_days))).isoformat()]
         match = self.to_match(text) if text else ""
         cols = """d.id, d.stt, d.doc_number, d.doc_type, d.flow, d.doc_date, d.summary, d.issuer, d.validity, d.expiry_date,
+                  d.due_date, d.task_status, d.assignee,
                   d.folder_id, d.updated_at, d.deleted_at, f.ext, f.state AS file_state, f.ocr_status, f.ocr_progress,
                   f.id AS file_id, f.ext_path IS NOT NULL AS is_external"""
         base_from = "documents d LEFT JOIN files f ON f.id=d.current_file_id"
@@ -138,14 +158,16 @@ class SearchMixin:
                     f"""SELECT count(*) FROM {fts_from}
                         WHERE docs_fts MATCH ? AND {' AND '.join(where)}""", (match, *args)).fetchone()[0]
                 use_rel = sort == "rel" and total <= RELEVANCE_LIMIT
-                order = "bm25(docs_fts, 4.0, 1.0)" if use_rel else "d.doc_date DESC, d.id DESC"
+                order = ("bm25(docs_fts, 4.0, 1.0)" if use_rel
+                         else "d.due_date ASC, d.id DESC" if qf.get("due") else "d.doc_date DESC, d.id DESC")
                 rows = self.q(f"""SELECT {cols} FROM {fts_from}
                                   WHERE docs_fts MATCH ? AND {' AND '.join(where)}
                                   ORDER BY {order} LIMIT ? OFFSET ?""", (match, *args, limit, offset))
                 sort_used = "rel" if use_rel else "new"
             else:
                 total = self.db.execute(f"SELECT count(*) FROM {base_from} WHERE {' AND '.join(where)}", args).fetchone()[0]
-                order = "d.deleted_at DESC" if trash else "d.doc_date DESC, d.id DESC"
+                order = ("d.deleted_at DESC" if trash
+                         else "d.due_date ASC, d.id DESC" if qf.get("due") else "d.doc_date DESC, d.id DESC")
                 rows = self.q(f"SELECT {cols} FROM {base_from} WHERE {' AND '.join(where)} ORDER BY {order} LIMIT ? OFFSET ?",
                               (*args, limit, offset))
                 sort_used = "new"
@@ -157,7 +179,8 @@ class SearchMixin:
             ms = round((time.perf_counter() - t0) * 1000, 1)
         return {"total": total, "rows": rows, "sort_used": sort_used, "ms": ms,
                 "relevance_disabled": bool(match) and sort == "rel" and sort_used == "new",
-                "filters": [{"key": k, "label": LABELS[k], "value": v} for k, v in qf.items()],
+                "filters": [{"key": k, "label": LABELS[k],
+                             "value": DUE_LABELS.get(v, v) if k == "due" else v} for k, v in qf.items()],
                 "query_errors": query_errors, "text": text}
 
     @staticmethod
@@ -257,8 +280,18 @@ class SearchMixin:
         return {"terms": terms, "hits": out, "total": total, "paged": paged}
 
     def stats(self):
+        today = datetime.date.today()
+        t, week = today.isoformat(), (today + datetime.timedelta(days=7)).isoformat()
         with self.lock:
+            def task_count(cond, args):
+                return self.q1(f"""SELECT count(*) AS n FROM documents WHERE is_deleted=0
+                                   AND task_status='CHUA_XU_LY' AND {cond}""", args)["n"]
             return {
+                "tasks": {
+                    "overdue": task_count("due_date!='' AND due_date<?", (t,)),
+                    "today": task_count("due_date=?", (t,)),
+                    "week": task_count("due_date!='' AND due_date>=? AND due_date<=?", (t, week)),
+                },
                 "pool": self.q1("SELECT count(*) AS n FROM documents WHERE folder_id=? AND is_deleted=0", (self.pool_id,))["n"],
                 "trash": self.q1("SELECT count(*) AS n FROM documents WHERE is_deleted=1")["n"],
                 "total": self.q1("SELECT count(*) AS n FROM documents WHERE is_deleted=0")["n"],

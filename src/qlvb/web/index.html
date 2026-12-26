@@ -38,6 +38,10 @@
   <nav class="side" aria-label="Thư mục">
     <button id="navPool" class="nav pool"><span>Bể chứa</span><span id="poolBadge" class="badge">0</span></button>
     <button id="navExp" class="nav warn" hidden><span>Sắp hết hiệu lực (30 ngày)</span><span id="expBadge">0</span></button>
+    <div class="side-h">Việc cần xử lý</div>
+    <button id="navDueOverdue" class="nav warn"><span>Quá hạn</span><span id="dueOverdueBadge">0</span></button>
+    <button id="navDueToday" class="nav"><span>Hôm nay</span><span id="dueTodayBadge">0</span></button>
+    <button id="navDueWeek" class="nav"><span>7 ngày tới</span><span id="dueWeekBadge">0</span></button>
     <div class="side-h">Thư mục <button id="btnNewFolder" class="mini" title="Tạo thư mục cấp gốc" aria-label="Tạo thư mục">+</button></div>
     <div id="tree"></div>
     <div class="side-h">Nhãn</div>
@@ -77,6 +81,7 @@
       <select id="bValidity" aria-label="Đặt hiệu lực"><option value="">Đặt hiệu lực…</option></select>
       <select id="bFlow" aria-label="Đặt đến/đi"><option value="">Đặt Đến/Đi…</option></select>
       <button id="bType">Gán loại VB</button>
+      <button id="bDone">Đánh dấu xong</button>
       <button id="bTag">Gán nhãn</button>
       <button id="bTrash" class="danger">Xóa</button>
       <button id="bRestore" hidden>Khôi phục</button>

@@ -145,3 +145,7 @@ td .snip .pg{color:var(--ink);font-weight:600;margin-right:4px}
 .st-cell span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .open-btn{height:22px;padding:0 8px;font-size:12px;flex:none}
 tr:not(:hover):not(.cur) .open-btn{opacity:.55}
+
+/* hạn xử lý */
+.pill.due-over{background:#FCE9D9;color:#8A1C1C;font-weight:600}
+.pill.due-today{background:var(--warn-bg);color:#7A3E00;font-weight:600}

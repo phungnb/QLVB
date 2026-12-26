@@ -7,12 +7,12 @@ import re
 import shutil
 import sys
 
-from ..constants import DATE_FIELDS, EDITABLE, FLOWS, VALIDITY
+from ..constants import DATE_FIELDS, EDITABLE, FLOWS, TASK_STATUS, VALIDITY
 from ..core.paths import MAX_FULL_PATH, build_filename, file_ext, is_junk
 from ..core.utils import now_iso, sha256_file
 from ..core.vnnorm import norm
 from ..errors import QlvbError
-from .extract import IMAGE_EXT, extract, suggest_meta
+from .extract import IMAGE_EXT, extract, suggest_due, suggest_meta
 
 SYSTEM_DIRS = {"system volume information", "node_modules", "__pycache__", "windows", "program files",
                "program files (x86)", "programdata", "appdata", "recovery", "config.msi"}
@@ -80,6 +80,10 @@ class DocumentMixin:
         sug = suggest_meta(name, text)
         m = {"summary": os.path.splitext(name)[0]}
         m.update(sug)
+        # gợi ý hạn xử lý từ nội dung; giá trị người dùng nhập (meta) luôn thắng, không ghi đè
+        due = suggest_due(text, base=m.get("doc_date"))
+        if due:
+            m["due_date"] = due
         m.update({k: v for k, v in (meta or {}).items() if k in EDITABLE and v})
         ext = file_ext(name)
         st = os.stat(src)
@@ -290,10 +294,12 @@ class DocumentMixin:
             raise QlvbError("Trạng thái hiệu lực không hợp lệ")
         if "flow" in fields and fields["flow"] not in FLOWS:
             raise QlvbError("Luồng văn bản không hợp lệ")
+        if "task_status" in fields and fields["task_status"] not in TASK_STATUS:
+            raise QlvbError("Trạng thái xử lý không hợp lệ (Chưa xử lý hoặc Đã xong)")
         for k in DATE_FIELDS:
             if fields.get(k):
                 fields[k] = _valid_date(fields[k])
-        for k in ("doc_number", "doc_type", "issuer", "signer", "received_no"):
+        for k in ("doc_number", "doc_type", "issuer", "signer", "received_no", "assignee"):
             if k in fields:
                 fields[k] = " ".join(str(fields[k]).split())[:200]  # bỏ xuống dòng, dấu cách thừa
         if "summary" in fields:
@@ -333,6 +339,24 @@ class DocumentMixin:
                             self.db.execute("""UPDATE documents SET validity='CON_HIEU_LUC' WHERE id=? AND validity='HET_HIEU_LUC'
                                 AND NOT EXISTS (SELECT 1 FROM relations WHERE to_doc=? AND kind='BAI_BO')""", (i, i))
                 self.expire_due()
+
+    def mark_done(self, ids):
+        """Đánh dấu Đã xong: văn bản biến khỏi danh sách việc cần xử lý, có ghi nhật ký.
+        Đã xong từ trước hoặc đang ở Thùng rác thì bỏ qua, đếm vào skipped."""
+        if not ids:
+            raise QlvbError("Chưa chọn văn bản nào")
+        done = skipped = 0
+        with self.lock, self.tx():
+            for i in ids:
+                d = self.get_doc(i)
+                if d["is_deleted"] or d.get("task_status") == "DA_XONG":
+                    skipped += 1
+                    continue
+                self.db.execute("UPDATE documents SET task_status='DA_XONG', updated_at=? WHERE id=?",
+                                (now_iso(), i))
+                self.audit("TASK_DONE", i, due_date=d.get("due_date") or "")
+                done += 1
+        return {"done": done, "skipped": skipped}
 
     def sync_filename(self, doc_id):
         """Đổi tên tệp hiện hành theo STT/Số/Trích yếu nếu văn bản đã nằm trong thư mục (không phải Bể chứa)."""

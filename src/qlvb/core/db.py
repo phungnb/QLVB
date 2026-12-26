@@ -88,6 +88,11 @@ MIGRATIONS = {
     2: ["ALTER TABLE documents ADD COLUMN effective_date TEXT DEFAULT ''",
         "ALTER TABLE documents ADD COLUMN expiry_date TEXT DEFAULT ''",
         "CREATE INDEX IF NOT EXISTS ix_doc_expiry ON documents(expiry_date)"],
+    # Hạn xử lý: nếu gộp nhiều nhánh cùng dùng khóa 3 thì phải đánh lại số migration trước khi gộp.
+    3: ["ALTER TABLE documents ADD COLUMN due_date TEXT DEFAULT ''",
+        "ALTER TABLE documents ADD COLUMN task_status TEXT DEFAULT 'CHUA_XU_LY'",
+        "ALTER TABLE documents ADD COLUMN assignee TEXT DEFAULT ''",
+        "CREATE INDEX IF NOT EXISTS ix_doc_due ON documents(due_date, task_status)"],
 }
 
 def init(db):

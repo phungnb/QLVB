@@ -25,6 +25,13 @@ QLVB - PHẦN MỀM QUẢN LÝ VĂN BẢN CHẠY TRÊN MÁY (bản thử nội b
      đã xếp trước đây (cần thư mục có ít nhất 8 văn bản). Chỉ gợi ý, bấm "Chuyển vào" mới chuyển.
    - Máy scan: cài máy scan lưu tệp vào QLVB_Data\inbox (Thêm > Mở thư mục nhận tự động). Tệp tự vào
      Bể chứa sau vài giây và chạy OCR. Tệp trùng chuyển sang inbox\_trung, tệp lỗi sang inbox\_loi.
+   - Hạn xử lý: mở văn bản, nhập "Hạn xử lý", "Trạng thái" (Chưa xử lý/Đã xong) và "Người xử lý"
+     ở bảng chi tiết bên phải. Khi nạp tệp, máy tự gợi ý hạn nếu nội dung ghi "trước ngày 15/01/2027",
+     "chậm nhất ngày ..." hoặc "trong thời hạn 10 ngày"; gợi ý sai thì sửa tay, máy không ghi đè
+     hạn đã nhập. Mục "Việc cần xử lý" ở cột trái liệt kê việc Quá hạn / Hôm nay / 7 ngày tới kèm
+     số đếm. Xử lý xong bấm "Đánh dấu xong" (ở bảng chi tiết hoặc khi tích chọn nhiều dòng), văn bản
+     biến khỏi danh sách việc và có ghi nhật ký. Gõ nhanh trong ô tìm: han:qua-han, han:hom-nay,
+     han:7-ngay, han:da-xong, han:15/01/2027.
    - Thời hạn hiệu lực: nhập "Có hiệu lực từ" và "Hết hiệu lực" ở bảng chi tiết bên phải. Qua ngày hết hạn,
      văn bản tự chuyển sang "Hết hiệu lực". Mục "Sắp hết hiệu lực (30 ngày)" ở cột trái liệt kê văn bản sắp hết hạn.
      Sổ văn bản xuất ra có thêm hai cột ngày này.
@@ -33,7 +40,7 @@ QLVB - PHẦN MỀM QUẢN LÝ VĂN BẢN CHẠY TRÊN MÁY (bản thử nội b
      đúng cụm từ, ví dụ "dieu dong".
    - Tìm nâng cao: bấm "Lọc thêm" để lọc theo khoảng ngày, loại, nơi gửi/nhận, người ký, dạng tệp.
      Hoặc gõ thẳng vào ô tìm: loai:"quyết định"  so:125  noigui:"sở tài chính"  ky:"nguyễn văn a"
-     tu:01/2024 den:06/2024  nam:2024  duoi:pdf (pdf, word, excel, anh)  nhan:gấp. Bấm "Mẹo tìm nhanh" để xem lại.
+     tu:01/2024 den:06/2024  nam:2024  duoi:pdf (pdf, word, excel, anh)  nhan:gấp  han:qua-han. Bấm "Mẹo tìm nhanh" để xem lại.
    - Xem từ khóa nằm ở đâu: bấm một văn bản trong kết quả, ô "Vị trí có từ khóa" liệt kê từng chỗ xuất hiện.
      Với PDF bấm vào để mở tệp đúng trang đó; với Word/txt chữ được tô vàng.
    - Mở tệp: nút "Mở" ở cột Tệp, nút "Mở tệp" ở bảng chi tiết, hoặc bấm đúp vào STT. Tệp mở bằng phần mềm

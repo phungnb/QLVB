@@ -107,6 +107,7 @@ def export_search(req: SearchExportReq, ctx: AppContext = Depends(get_ctx)):
                             year=req.year, tag=req.tag or None, trash=req.trash, unclassified=req.unclassified,
                             expiring_days=req.expiring, date_from=req.date_from, date_to=req.date_to,
                             doc_type=req.doc_type, issuer=req.issuer, signer=req.signer, ext=req.ext,
+                            due=req.due or None,
                             limit=backup.SEARCH_EXPORT_LIMIT)
     if r["query_errors"]:
         raise QlvbError(r["query_errors"][0])

@@ -96,4 +96,5 @@ class SearchExportReq(BaseModel):
     issuer: str = ""
     signer: str = ""
     ext: str = ""
+    due: str = ""
 
