@@ -85,6 +85,9 @@ def connect(path):
     return db
 
 MIGRATIONS = {
+    # Khóa 3: nhãn độ mật. Khi gộp nhiều nhánh cùng thêm migration, đánh lại số cho khóa này nếu trùng.
+    3: ["ALTER TABLE documents ADD COLUMN secrecy TEXT DEFAULT ''",
+        "ALTER TABLE folders ADD COLUMN secrecy TEXT DEFAULT ''"],
     2: ["ALTER TABLE documents ADD COLUMN effective_date TEXT DEFAULT ''",
         "ALTER TABLE documents ADD COLUMN expiry_date TEXT DEFAULT ''",
         "CREATE INDEX IF NOT EXISTS ix_doc_expiry ON documents(expiry_date)"],
@@ -94,14 +97,16 @@ def init(db):
     db.executescript(SCHEMA)
     db.execute("INSERT OR IGNORE INTO meta(key,value) VALUES('schema_version','1')")
     cur = int(db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0])
-    cols = {r[1] for r in db.execute("PRAGMA table_info(documents)")}
     for v in sorted(MIGRATIONS):
         if v > cur:
             db.execute("BEGIN IMMEDIATE")
             for sql in MIGRATIONS[v]:
                 m = sql.split("ADD COLUMN ")
-                if len(m) == 2 and m[1].split()[0] in cols:
-                    continue
+                if len(m) == 2:
+                    table = m[0].split()[-1]
+                    cols = {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
+                    if m[1].split()[0] in cols:
+                        continue
                 db.execute(sql)
             db.execute("UPDATE meta SET value=? WHERE key='schema_version'", (str(v),))
             db.execute("COMMIT")

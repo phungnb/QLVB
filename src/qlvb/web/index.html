@@ -64,6 +64,7 @@
       <label>Loại <input id="fType" list="dlType" placeholder="Quyết định…"></label>
       <label>Nơi gửi/nhận <input id="fIssuer" list="dlIssuer"></label>
       <label>Người ký <input id="fSigner" list="dlSigner"></label>
+      <label>Độ mật <select id="fSecrecy" aria-label="Lọc độ mật"><option value="">Mọi độ mật</option></select></label>
       <label>Dạng tệp <select id="fExt"><option value="">Mọi dạng</option><option value="pdf">PDF</option><option value="word">Word</option><option value="excel">Excel</option><option value="anh">Ảnh/scan</option></select></label>
       <button id="btnClearFilter" class="link">Xóa lọc</button>
       <button id="btnSyntax" class="link">Mẹo tìm nhanh</button>
@@ -76,6 +77,7 @@
       <button id="bNewFolder">+ Thư mục mới</button>
       <select id="bValidity" aria-label="Đặt hiệu lực"><option value="">Đặt hiệu lực…</option></select>
       <select id="bFlow" aria-label="Đặt đến/đi"><option value="">Đặt Đến/Đi…</option></select>
+      <select id="bSecrecy" aria-label="Đặt độ mật"><option value="">Đặt độ mật…</option></select>
       <button id="bType">Gán loại VB</button>
       <button id="bTag">Gán nhãn</button>
       <button id="bTrash" class="danger">Xóa</button>

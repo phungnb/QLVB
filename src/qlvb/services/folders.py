@@ -1,7 +1,7 @@
 """Thư mục: tạo, đổi tên, xóa, độ sâu, bể chứa."""
 import os
 
-from ..constants import MAX_DEPTH, POOL_DIR
+from ..constants import MAX_DEPTH, POOL_DIR, SECRECY
 from ..core.paths import MAX_FULL_PATH, folder_dirname
 from ..core.vnnorm import norm
 from ..errors import QlvbError
@@ -132,6 +132,40 @@ class FolderMixin:
                 os.rmdir(os.path.join(self.vault, *f["rel_dir"].split("/")))
             except OSError:
                 pass
+
+    def set_folder_secrecy(self, fid, secrecy):
+        """Đặt nhãn độ mật cho thư mục ('' = kế thừa thư mục cha). Văn bản trong thư mục
+        chưa đặt riêng sẽ theo nhãn này. Đây là nhãn phân loại, không mã hóa tệp."""
+        secrecy = (secrecy or "").strip()
+        if secrecy and secrecy not in SECRECY:
+            raise QlvbError("Độ mật không hợp lệ (chọn một trong: " + ", ".join(SECRECY.values()) + ", hoặc để kế thừa)")
+        with self.lock:
+            f = self.folder(fid)
+            if f["is_pool"]:
+                raise QlvbError("Không đặt độ mật cho Bể chứa")
+            old = f.get("secrecy") or ""
+            if old == secrecy:
+                return
+            with self.tx():
+                self.db.execute("UPDATE folders SET secrecy=? WHERE id=?", (secrecy, fid))
+                self.audit("SECRECY_CHANGE", None, folder_id=fid, folder=f["name"], old=old, new=secrecy)
+
+    def effective_secrecy(self, doc):
+        """Độ mật thực tế của văn bản: nhãn riêng của văn bản, không có thì leo cây thư mục
+        lấy nhãn của thư mục cha gần nhất có đặt, cuối cùng là Không mật."""
+        if doc.get("secrecy"):
+            return doc["secrecy"]
+        fid = doc.get("folder_id")
+        seen = set()
+        while fid and fid not in seen:
+            seen.add(fid)
+            f = self.q1("SELECT parent_id, secrecy FROM folders WHERE id=?", (fid,))
+            if not f:
+                break
+            if f.get("secrecy"):
+                return f["secrecy"]
+            fid = f["parent_id"]
+        return "KHONG_MAT"
 
     def subfolder_ids(self, fid):
         f = self.folder(fid)
