@@ -30,7 +30,64 @@ def _valid_date(v):
     return d.isoformat()
 
 
+REGISTER_FIELD = {"DEN": "received_no", "DI": "sent_no"}
+REGISTER_LABEL = {"DEN": "Số đến", "DI": "Số đi"}
+
+
+def _register_year(flow, doc):
+    """Năm của sổ: văn bản đến theo ngày đến, văn bản đi theo ngày văn bản;
+    thiếu ngày chính thì lấy ngày còn lại, không có ngày nào thì năm nay."""
+    keys = ("received_date", "doc_date") if flow == "DEN" else ("doc_date", "received_date")
+    for k in keys:
+        v = str(doc.get(k) or "")
+        if len(v) >= 4 and v[:4].isdigit() and 1900 <= int(v[:4]) <= 2100:
+            return int(v[:4])
+    return datetime.date.today().year
+
+
+def _same_register_no(a, b):
+    a, b = str(a or "").strip(), str(b or "").strip()
+    if a.isdigit() and b.isdigit():
+        return int(a) == int(b)  # "001" và "1" là cùng một số sổ
+    return a == b
+
+
 class DocumentMixin:
+    def _register_max_existing(self, flow, year):
+        """Số lớn nhất đang có trong sổ chiều/năm này (kể cả văn bản ở Thùng rác và văn bản
+        đã đổi chiều nhưng còn giữ số cũ) — để khởi tạo bộ đếm từ dữ liệu cũ nhập tay."""
+        field = REGISTER_FIELD[flow]
+        best = 0
+        for r in self.q(f"SELECT {field} AS no, doc_date, received_date FROM documents WHERE {field}!=''"):
+            if str(r["no"]).strip().isdigit() and _register_year(flow, r) == year:
+                best = max(best, int(str(r["no"]).strip()))
+        return best
+
+    def _bump_register_counter(self, flow, year, no):
+        if str(no).strip().isdigit():
+            self.db.execute(
+                """INSERT INTO register_counters(flow,year,last_no) VALUES(?,?,?)
+                   ON CONFLICT(flow,year) DO UPDATE SET last_no=max(last_no, excluded.last_no)""",
+                (flow, year, int(str(no).strip())))
+
+    def _next_register_no(self, flow, year):
+        """Cấp số sổ tiếp theo. Bộ đếm chỉ tăng nên số của văn bản đã xóa vĩnh viễn
+        không bao giờ được cấp lại; số sửa tay lớn hơn bộ đếm cũng được tính vào."""
+        row = self.q1("SELECT last_no FROM register_counters WHERE flow=? AND year=?", (flow, year))
+        n = max(row["last_no"] if row else 0, self._register_max_existing(flow, year)) + 1
+        self.db.execute(
+            """INSERT INTO register_counters(flow,year,last_no) VALUES(?,?,?)
+               ON CONFLICT(flow,year) DO UPDATE SET last_no=excluded.last_no""", (flow, year, n))
+        return str(n)
+
+    def _check_register_dup(self, flow, year, no, exclude_id=None):
+        field = REGISTER_FIELD[flow]
+        for r in self.q(f"""SELECT id, stt, {field} AS no, doc_date, received_date FROM documents
+                            WHERE flow=? AND {field}!=''""", (flow,)):
+            if r["id"] != exclude_id and _register_year(flow, r) == year and _same_register_no(r["no"], no):
+                raise QlvbError(f"{REGISTER_LABEL[flow]} {str(no).strip()} năm {year} đã dùng cho văn bản "
+                                f"{r['stt']}. Hãy chọn số khác.")
+
     def _next_stt(self, year=None):
         year = year or datetime.date.today().year
         row = self.q1("SELECT last_no FROM stt_counters WHERE year=?", (year,))
@@ -81,12 +138,26 @@ class DocumentMixin:
         m = {"summary": os.path.splitext(name)[0]}
         m.update(sug)
         m.update({k: v for k, v in (meta or {}).items() if k in EDITABLE and v})
+        if m.get("flow") and m["flow"] not in FLOWS:
+            raise QlvbError("Luồng văn bản không hợp lệ (chỉ Đến, Đi hoặc Nội bộ)")
+        for k in ("received_no", "sent_no"):
+            if m.get(k):
+                m[k] = " ".join(str(m[k]).split())[:200]
         ext = file_ext(name)
         st = os.stat(src)
         with self.lock:
             fid_folder = folder_id or self.pool_id
             folder = self.folder(fid_folder)
             with self.tx():
+                if m.get("flow") in REGISTER_FIELD:
+                    flow = m["flow"]
+                    field = REGISTER_FIELD[flow]
+                    year = _register_year(flow, m)
+                    if m.get(field):
+                        self._check_register_dup(flow, year, m[field])
+                        self._bump_register_counter(flow, year, m[field])
+                    else:
+                        m[field] = self._next_register_no(flow, year)
                 stt = self._next_stt()
                 cur = self.db.execute(
                     f"INSERT INTO documents(folder_id,stt,{','.join(m.keys())}) VALUES(?,?,{','.join('?' * len(m))})",
@@ -293,7 +364,7 @@ class DocumentMixin:
         for k in DATE_FIELDS:
             if fields.get(k):
                 fields[k] = _valid_date(fields[k])
-        for k in ("doc_number", "doc_type", "issuer", "signer", "received_no"):
+        for k in ("doc_number", "doc_type", "issuer", "signer", "received_no", "sent_no"):
             if k in fields:
                 fields[k] = " ".join(str(fields[k]).split())[:200]  # bỏ xuống dòng, dấu cách thừa
         if "summary" in fields:
@@ -312,10 +383,26 @@ class DocumentMixin:
                     exp = fields.get("expiry_date", cur_doc.get("expiry_date")) or ""
                     if eff and exp and exp < eff:
                         raise QlvbError(f"Ngày hết hiệu lực ({exp}) trước ngày có hiệu lực ({eff}) ở văn bản {cur_doc['stt']}")
-                    sets = ",".join(f"{k}=?" for k in fields)
-                    self.db.execute(f"UPDATE documents SET {sets}, updated_at=? WHERE id=?", (*fields.values(), now_iso(), i))
+                    eff = dict(cur_doc)
+                    eff.update(fields)
+                    doc_fields = dict(fields)  # riêng từng văn bản: số cấp tự động không lan sang văn bản sau
+                    if eff.get("flow") in REGISTER_FIELD:
+                        flow = eff["flow"]
+                        field = REGISTER_FIELD[flow]
+                        year = _register_year(flow, eff)
+                        if not str(eff.get(field) or "").strip() and "flow" in fields:
+                            # đổi chiều (hoặc đặt lại chiều) mà số còn trống: cấp số tự động
+                            eff[field] = self._next_register_no(flow, year)
+                            doc_fields[field] = eff[field]
+                        elif str(eff.get(field) or "").strip() and \
+                                {"flow", field, "doc_date", "received_date"} & fields.keys():
+                            self._check_register_dup(flow, year, eff[field], exclude_id=i)
+                            self._bump_register_counter(flow, year, eff[field])
+                    sets = ",".join(f"{k}=?" for k in doc_fields)
+                    self.db.execute(f"UPDATE documents SET {sets}, updated_at=? WHERE id=?",
+                                    (*doc_fields.values(), now_iso(), i))
                     self._reindex(i)
-                    self.audit("UPDATE", i, **fields)
+                    self.audit("UPDATE", i, **doc_fields)
             if {"doc_number", "summary"} & fields.keys():
                 for i in ids:
                     try:

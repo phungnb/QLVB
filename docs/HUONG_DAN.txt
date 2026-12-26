@@ -29,6 +29,11 @@ QLVB - PHẦN MỀM QUẢN LÝ VĂN BẢN CHẠY TRÊN MÁY (bản thử nội b
      văn bản tự chuyển sang "Hết hiệu lực". Mục "Sắp hết hiệu lực (30 ngày)" ở cột trái liệt kê văn bản sắp hết hạn.
      Sổ văn bản xuất ra có thêm hai cột ngày này.
    - STT cấp một lần khi nạp (dạng 2026-0001), không đổi khi chuyển thư mục hay sửa thông tin.
+   - Sổ đến/đi: đặt văn bản là Đến thì phần mềm tự cấp Số đến, đặt là Đi thì tự cấp Số đi, đếm riêng
+     theo từng năm (đến theo ngày đến, đi theo ngày văn bản; chưa có ngày thì theo năm nay).
+     Số đã cấp không dùng lại, kể cả khi văn bản bị xóa. Muốn sửa số thì sửa ở bảng chi tiết bên phải;
+     nếu số đã có văn bản khác dùng trong cùng năm, phần mềm sẽ báo và không lưu.
+     Xuất sổ: Thêm > "Xuất sổ đến (.xlsx)" hoặc "Xuất sổ đi (.xlsx)", nhập năm cần xuất.
    - Tìm kiếm: gõ có dấu hoặc không dấu, gõ dở cũng ra ("nghiem th"), gõ một phần số ký hiệu cũng ra ("125"). Mặc định xếp theo ngày mới nhất. Đặt trong ngoặc kép để tìm
      đúng cụm từ, ví dụ "dieu dong".
    - Tìm nâng cao: bấm "Lọc thêm" để lọc theo khoảng ngày, loại, nơi gửi/nhận, người ký, dạng tệp.
