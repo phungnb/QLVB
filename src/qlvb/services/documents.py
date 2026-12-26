@@ -7,7 +7,7 @@ import re
 import shutil
 import sys
 
-from ..constants import DATE_FIELDS, EDITABLE, FLOWS, VALIDITY
+from ..constants import DATE_FIELDS, EDITABLE, FLOWS, SECRECY, VALIDITY
 from ..core.paths import MAX_FULL_PATH, build_filename, file_ext, is_junk
 from ..core.utils import now_iso, sha256_file
 from ..core.vnnorm import norm
@@ -274,6 +274,7 @@ class DocumentMixin:
                    SELECT r.id, r.kind, 'in' AS dir, d.id, d.stt, d.doc_number, d.summary FROM relations r
                    JOIN documents d ON d.id=r.from_doc WHERE r.to_doc=?""", (doc_id, doc_id))
             d["folder"] = self.folder(d["folder_id"])
+            d["effective_secrecy"] = self.effective_secrecy(d)
             d["history"] = self.q("SELECT action, detail, created_at FROM audit_logs WHERE document_id=? ORDER BY id DESC LIMIT 30", (doc_id,))
             d["same_number"] = []
             key = norm(d["doc_number"] or "").replace(" ", "")
@@ -290,6 +291,11 @@ class DocumentMixin:
             raise QlvbError("Trạng thái hiệu lực không hợp lệ")
         if "flow" in fields and fields["flow"] not in FLOWS:
             raise QlvbError("Luồng văn bản không hợp lệ")
+        if "secrecy" in fields:
+            fields["secrecy"] = str(fields["secrecy"] or "").strip()
+            if fields["secrecy"] and fields["secrecy"] not in SECRECY:
+                raise QlvbError("Độ mật không hợp lệ (chọn một trong: " + ", ".join(SECRECY.values()) +
+                                ", hoặc để trống để kế thừa từ thư mục)")
         for k in DATE_FIELDS:
             if fields.get(k):
                 fields[k] = _valid_date(fields[k])
@@ -316,6 +322,8 @@ class DocumentMixin:
                     self.db.execute(f"UPDATE documents SET {sets}, updated_at=? WHERE id=?", (*fields.values(), now_iso(), i))
                     self._reindex(i)
                     self.audit("UPDATE", i, **fields)
+                    if "secrecy" in fields and (cur_doc.get("secrecy") or "") != fields["secrecy"]:
+                        self.audit("SECRECY_CHANGE", i, old=cur_doc.get("secrecy") or "", new=fields["secrecy"])
             if {"doc_number", "summary"} & fields.keys():
                 for i in ids:
                     try:

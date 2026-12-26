@@ -1,5 +1,11 @@
 # Nhật ký thay đổi
 
+## Chưa phát hành
+- Nhãn độ mật 4 cấp (Không mật, Nội bộ, Mật, Tối mật) cho văn bản và thư mục: văn bản chưa đặt riêng
+  thì kế thừa từ thư mục cha gần nhất có đặt. Lọc ở "Lọc thêm", gõ nhanh `mat:mat`, `mat:"tối mật"`,
+  `mat:noi-bo`; đặt hàng loạt cho nhiều văn bản; đổi độ mật có ghi nhật ký. Đây chỉ là nhãn phân loại,
+  không mã hóa: tệp vẫn mở được bằng Explorer.
+
 ## 0.4.1 (23/12/2026)
 - Mở tệp bằng phần mềm có sẵn trên máy (trình duyệt, Adobe, Foxit, Word...): nút "Mở" trên từng dòng kết quả,
   nút "Mở tệp" ở bảng chi tiết, bấm đúp STT, bấm một vị trí từ khóa.

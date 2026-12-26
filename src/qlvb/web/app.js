@@ -148,9 +148,13 @@ function fillSelects() {
   const E = S.state.enums;
   const opts = (o) => Object.entries(o).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
   for (const [id, head, en] of [["#fValidity", "Mọi hiệu lực", E.validity], ["#fFlow", "Đến/Đi/Nội bộ", E.flow],
-                                ["#bValidity", "Đặt hiệu lực…", E.validity], ["#bFlow", "Đặt Đến/Đi…", E.flow]]) {
+                                ["#bValidity", "Đặt hiệu lực…", E.validity], ["#bFlow", "Đặt Đến/Đi…", E.flow],
+                                ["#fSecrecy", "Mọi độ mật", E.secrecy]]) {
     const el = $(id), v = el.value; el.innerHTML = `<option value="">${head}</option>` + opts(en); el.value = v;
   }
+  const bs = $("#bSecrecy"), bv = bs.value;
+  bs.innerHTML = `<option value="">Đặt độ mật…</option><option value="__inherit__">Kế thừa từ thư mục</option>` + opts(E.secrecy);
+  bs.value = bv;
   const bm = $("#bMove"), v = bm.value;
   bm.innerHTML = `<option value="">Chuyển vào thư mục…</option>` + folderOptions(true); bm.value = v;
 }
@@ -166,7 +170,7 @@ function viewTitle() {
   return S.q ? "Kết quả tìm trong toàn kho" : "Tất cả văn bản";
 }
 
-const ADV = [["date_from", "#fFrom"], ["date_to", "#fTo"], ["doc_type", "#fType"], ["issuer", "#fIssuer"], ["signer", "#fSigner"], ["ext", "#fExt"]];
+const ADV = [["date_from", "#fFrom"], ["date_to", "#fTo"], ["doc_type", "#fType"], ["issuer", "#fIssuer"], ["signer", "#fSigner"], ["ext", "#fExt"], ["secrecy", "#fSecrecy"]];
 const advActive = () => ADV.some(([, id]) => $(id).value.trim());
 
 // tham số tìm/lọc hiện tại, dùng chung cho danh sách và cho "Xuất kết quả"
@@ -244,7 +248,7 @@ function renderBatch() {
   const n = S.sel.size, trash = S.view.kind === "trash";
   $("#batch").hidden = n === 0;
   $("#batchN").textContent = `Đã chọn ${n}`;
-  for (const id of ["#bMove", "#bNewFolder", "#bValidity", "#bFlow", "#bType", "#bTag", "#bTrash"]) $(id).hidden = trash;
+  for (const id of ["#bMove", "#bNewFolder", "#bValidity", "#bFlow", "#bSecrecy", "#bType", "#bTag", "#bTrash"]) $(id).hidden = trash;
   $("#bRestore").hidden = !trash; $("#bPurge").hidden = !trash;
 }
 
@@ -353,6 +357,7 @@ const SYNTAX = `<h2>Mẹo tìm nhanh</h2><div class="body">
     <tr><td><code>nam:2024</code></td><td>Năm của ngày văn bản</td></tr>
     <tr><td><code>duoi:pdf</code></td><td>Dạng tệp: pdf, word, excel, anh</td></tr>
     <tr><td><code>nhan:gấp</code></td><td>Có nhãn #gấp</td></tr>
+    <tr><td><code>mat:mat</code> <code>mat:"tối mật"</code> <code>mat:noi-bo</code></td><td>Độ mật: Không mật, Nội bộ, Mật, Tối mật (gõ không dấu được)</td></tr>
   </table>
   <p>Ví dụ: <code>thanh lý loai:"hợp đồng" tu:2023 duoi:pdf</code></p>
   <p class="muted">Bấm vào một văn bản trong kết quả: ô “Vị trí có từ khóa” liệt kê từng chỗ xuất hiện. Với PDF, bấm để nhảy tới đúng trang.</p>
@@ -413,6 +418,10 @@ async function showDetail(id) {
       <label>Có hiệu lực từ</label>${inp("effective_date", fmtDate(d.effective_date), "dd/mm/yyyy")}
       <label>Hết hiệu lực</label><div>${inp("expiry_date", fmtDate(d.expiry_date), "dd/mm/yyyy (trống = không thời hạn)")}
         <div class="muted" style="font-size:12px">Qua ngày này, văn bản tự chuyển sang “Hết hiệu lực”.</div></div>
+      <label>Độ mật</label><div><select data-k="secrecy">
+        <option value="" ${!d.secrecy ? "selected" : ""}>Kế thừa từ thư mục (hiện: ${esc(E.secrecy[d.effective_secrecy] || d.effective_secrecy)})</option>
+        ${Object.entries(E.secrecy).map(([k, t]) => `<option value="${k}" ${k === d.secrecy ? "selected" : ""}>${t}</option>`).join("")}</select>
+        <div class="muted" style="font-size:12px">Đây là nhãn phân loại, không phải bảo vệ tệp — tệp vẫn mở được bằng Explorer.</div></div>
       <label>Ghi chú</label><textarea data-k="notes" rows="2">${esc(d.notes)}</textarea>
     </div>
     <div class="sec"><h3>Nhãn</h3><div class="row">${d.tags.map((t) => `<span class="tag">#${esc(t.name)} <button class="link" data-untag="${esc(t.name)}" aria-label="Bỏ nhãn" style="height:auto;padding:0">×</button></span>`).join("")}
@@ -452,7 +461,7 @@ async function showDetail(id) {
         if (v === (d[k] || "")) return;
         await api("/docs", { method: "PATCH", body: { ids: [id], fields: { [k]: v } } });
         d[k] = v; const row = S.rows.find((r) => r.id === id); if (row && k in row) { row[k] = v; renderRows(); }
-        if (k === "flow" || k === "expiry_date" || k === "doc_number") { showDetail(id); if (k === "expiry_date") { loadRows(); loadState(); } }
+        if (k === "flow" || k === "expiry_date" || k === "doc_number" || k === "secrecy") { showDetail(id); if (k === "expiry_date") { loadRows(); loadState(); } }
       } catch (e) { toast(e.message, true); }
     };
     el.addEventListener(el.tagName === "SELECT" ? "change" : "blur", save);
@@ -490,7 +499,7 @@ async function gotoDoc(id) {
 const HIST = { IMPORT: "Nạp vào kho", UPDATE: "Sửa thông tin", MOVE: "Chuyển thư mục", TRASH: "Xóa vào thùng rác", RESTORE: "Khôi phục",
   TAGS: "Đổi nhãn", ADD_VERSION: "Thêm phiên bản", SET_VERSION: "Đổi bản hiện hành", RELATION_ADD: "Thêm quan hệ",
   MODIFIED_EXTERNALLY: "Tệp bị sửa ngoài ứng dụng", RELINKED: "Tự nối lại tệp đổi tên", OPEN_EXTERNAL: "Mở bằng ứng dụng ngoài",
-  RELINK_MANUAL: "Nối tệp thủ công", RELINK_PICK: "Trỏ lại tệp" };
+  RELINK_MANUAL: "Nối tệp thủ công", RELINK_PICK: "Trỏ lại tệp", SECRECY_CHANGE: "Đổi độ mật" };
 const RECON_LABEL = { MODIFIED: "sửa ngoài ứng dụng", RELINKED: "tự nối lại", MISSING: "mất tệp", SUGGEST_LINK: "cần xác nhận", DUPLICATE: "bản sao trùng", NEW: "tệp lạ" };
 
 // ------------------------------------------------------------------ hộp thoại
@@ -656,9 +665,20 @@ async function moveDialog(ids, folderId) {
 
 async function folderMenu(fid) {
   const f = folderMap().get(fid);
+  const E = S.state.enums;
   const m = modal(`<h2>Thư mục: ${esc(f.name)}</h2><div class="body">
     <button id="fa">Tạo thư mục con</button><button id="fr">Đổi tên</button><button id="fx">Xuất sổ văn bản của thư mục này</button>
-    <button id="fd" class="danger">Xóa thư mục (chỉ khi trống)</button></div><div class="actions"><button id="fc">Đóng</button></div>`);
+    <button id="fd" class="danger">Xóa thư mục (chỉ khi trống)</button>
+    <div class="row" style="margin-top:10px"><span>Độ mật của thư mục:</span>
+      <select id="fsec"><option value="" ${!f.secrecy ? "selected" : ""}>Kế thừa thư mục cha</option>
+      ${Object.entries(E.secrecy).map(([k, t]) => `<option value="${k}" ${k === f.secrecy ? "selected" : ""}>${t}</option>`).join("")}</select>
+      <button id="fsecSave">Đặt độ mật</button></div>
+    <div class="muted" style="font-size:12px">Văn bản trong thư mục chưa đặt độ mật riêng sẽ theo nhãn này. Đây là nhãn phân loại, không phải bảo vệ tệp — tệp vẫn mở được bằng Explorer.</div>
+    </div><div class="actions"><button id="fc">Đóng</button></div>`);
+  $("#fsecSave", m).onclick = () => guard(async () => {
+    await api(`/folders/${fid}/secrecy`, { method: "PATCH", body: { secrecy: $("#fsec").value } });
+    closeModal(); toast("Đã đặt độ mật cho thư mục"); await loadState(); loadRows();
+  });
   $("#fc", m).onclick = closeModal;
   $("#fa", m).onclick = () => guard(async () => { closeModal(); const n = await promptText("Thư mục con mới", "Tên thư mục"); if (n) { await post("/folders", { name: n, parent_id: fid }); S.expanded.add(fid); saveExp(); loadState(); } });
   $("#fr", m).onclick = () => guard(async () => { closeModal(); const n = await promptText("Đổi tên thư mục", "Tên mới", f.name); if (n) { await api("/folders/" + fid, { method: "PATCH", body: { name: n } }); loadState(); } });
@@ -700,7 +720,7 @@ function bind() {
   const clearSearch = () => { if (S.q) { S.q = ""; $("#q").value = ""; } };
   $("#sortNew").onclick = () => { S.sort = "new"; $("#sortNew").classList.add("on"); $("#sortRel").classList.remove("on"); loadRows(); };
   $("#sortRel").onclick = () => { S.sort = "rel"; $("#sortRel").classList.add("on"); $("#sortNew").classList.remove("on"); loadRows(); };
-  ["#fValidity", "#fFlow", "#fYear", "#fExt"].forEach((id) => $(id).addEventListener("change", () => loadRows()));
+  ["#fValidity", "#fFlow", "#fYear", "#fExt", "#fSecrecy"].forEach((id) => $(id).addEventListener("change", () => loadRows()));
   let at;
   ["#fFrom", "#fTo", "#fType", "#fIssuer", "#fSigner"].forEach((id) => {
     $(id).addEventListener("input", () => { clearTimeout(at); at = setTimeout(() => loadRows(), 350); });
@@ -766,6 +786,9 @@ function bind() {
   $("#bNewFolder").onclick = () => guard(async () => { const n = await promptText("Thư mục mới", "Tên thư mục"); if (!n) return; const r = await post("/folders", { name: n }); await loadState(); await moveDialog(ids(), r.id); });
   $("#bValidity").onchange = (e) => guard(async () => { const v = e.target.value; e.target.value = ""; if (v) { await api("/docs", { method: "PATCH", body: { ids: ids(), fields: { validity: v } } }); loadRows(); } });
   $("#bFlow").onchange = (e) => guard(async () => { const v = e.target.value; e.target.value = ""; if (v) { await api("/docs", { method: "PATCH", body: { ids: ids(), fields: { flow: v } } }); loadRows(); } });
+  $("#bSecrecy").onchange = (e) => guard(async () => { const v = e.target.value; e.target.value = "";
+    if (v) { await api("/docs", { method: "PATCH", body: { ids: ids(), fields: { secrecy: v === "__inherit__" ? "" : v } } });
+      toast("Đã đặt độ mật"); loadRows(); } });
   $("#bType").onclick = () => guard(async () => { const v = await promptText("Gán loại văn bản", "Loại (ví dụ Quyết định, Hợp đồng)"); if (v) { await api("/docs", { method: "PATCH", body: { ids: ids(), fields: { doc_type: v } } }); loadRows(); } });
   $("#bTag").onclick = () => guard(async () => { const v = await promptText("Gán nhãn", "Tên nhãn"); if (v) { await post("/docs/tags", { ids: ids(), add: [v] }); loadState(); loadRows(); } });
   $("#bTrash").onclick = () => guard(async () => { if (!(await confirmBox("Xóa văn bản", `Chuyển ${S.sel.size} văn bản vào thùng rác? Có thể khôi phục trong 30 ngày.`, "Xóa"))) return;

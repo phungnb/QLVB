@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends
 
 from ..context import AppContext, get_ctx
-from ..schemas import FolderReq, RuleReq
+from ..schemas import FolderReq, RuleReq, SecrecyReq
 
 router = APIRouter(prefix="/api")
 
@@ -15,6 +15,12 @@ def folder_new(req: FolderReq, ctx: AppContext = Depends(get_ctx)):
 @router.patch("/folders/{fid}")
 def folder_rename(fid: int, req: FolderReq, ctx: AppContext = Depends(get_ctx)):
     ctx.store.rename_folder(fid, req.name)
+    return {"ok": True}
+
+
+@router.patch("/folders/{fid}/secrecy")
+def folder_secrecy(fid: int, req: SecrecyReq, ctx: AppContext = Depends(get_ctx)):
+    ctx.store.set_folder_secrecy(fid, req.secrecy)
     return {"ok": True}
 
 

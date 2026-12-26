@@ -4,9 +4,9 @@ import re
 import time
 import zlib
 
-from ..constants import RELEVANCE_LIMIT
+from ..constants import RELEVANCE_LIMIT, SECRECY
 from ..core.vnnorm import fold, nfc, norm
-from .query import LABELS, ext_list, parse_date, parse_query
+from .query import LABELS, ext_list, parse_date, parse_query, secrecy_key
 
 COMPOUND = re.compile(r"\w+(?:[/\-.]\w+)+")
 
@@ -19,6 +19,14 @@ def _with_parts(text):
         parts.update(pieces)
         parts.update("-".join(pieces[i:]) for i in range(1, len(pieces)))
     return text + ("\n" + " ".join(sorted(parts)) if parts else "")
+
+
+# Độ mật thực tế của văn bản d trong thư mục f0 (xem FolderMixin.effective_secrecy).
+EFFECTIVE_SECRECY = """coalesce(nullif(d.secrecy,''),
+    (SELECT fa.secrecy FROM folders fa WHERE fa.secrecy!=''
+       AND substr(f0.rel_dir,1,length(fa.rel_dir))=fa.rel_dir
+       AND (length(f0.rel_dir)=length(fa.rel_dir) OR substr(f0.rel_dir,length(fa.rel_dir)+1,1)='/')
+     ORDER BY length(fa.rel_dir) DESC LIMIT 1), 'KHONG_MAT')"""
 
 
 class SearchMixin:
@@ -74,11 +82,13 @@ class SearchMixin:
 
     def list_docs(self, folder_id=None, q="", sort="new", validity=None, flow=None, year=None, tag=None,
                   trash=False, recursive=True, limit=200, offset=0, unclassified=False, state=None, expiring_days=None,
-                  date_from=None, date_to=None, doc_type=None, issuer=None, signer=None, doc_number=None, ext=None):
+                  date_from=None, date_to=None, doc_type=None, issuer=None, signer=None, doc_number=None, ext=None,
+                  secrecy=None):
         text, qf, query_errors = parse_query(q or "")
         # bộ lọc gõ trong ô tìm (loai:..., tu:...) cộng dồn với bộ lọc chọn trên giao diện
         explicit = {"date_from": date_from, "date_to": date_to, "doc_type": doc_type, "issuer": issuer,
-                    "signer": signer, "doc_number": doc_number, "ext": ext, "year": year, "tag": tag}
+                    "signer": signer, "doc_number": doc_number, "ext": ext, "year": year, "tag": tag,
+                    "secrecy": secrecy}
         for k, v in explicit.items():
             if k in ("date_from", "date_to") and v:
                 d = parse_date(v, end=k == "date_to")
@@ -94,6 +104,16 @@ class SearchMixin:
             where.append(f"d.folder_id IN ({','.join('?' * len(ids))})"); args += ids
         if unclassified:
             where.append("d.folder_id=?"); args.append(self.pool_id)
+        if "secrecy" in qf:
+            k = qf["secrecy"] if qf["secrecy"] in SECRECY else secrecy_key(qf["secrecy"])
+            if k:
+                qf["secrecy"] = k
+                where.append(f"{EFFECTIVE_SECRECY}=?"); args.append(k)
+            else:  # gõ sai độ mật (mat:...) thì không hiện gì, kèm lỗi ở query_errors
+                if not any("độ mật" in e for e in query_errors):
+                    query_errors.append(f"Không hiểu độ mật “{qf['secrecy']}” (gõ một trong: " +
+                                        ", ".join(SECRECY.values()) + ")")
+                where.append("1=0")
         if validity:
             where.append("d.validity=?"); args.append(validity)
         if flow:
@@ -126,11 +146,13 @@ class SearchMixin:
             where.append("d.expiry_date!='' AND d.expiry_date>=? AND d.expiry_date<=? AND d.validity='CON_HIEU_LUC'")
             args += [today.isoformat(), (today + datetime.timedelta(days=int(expiring_days))).isoformat()]
         match = self.to_match(text) if text else ""
-        cols = """d.id, d.stt, d.doc_number, d.doc_type, d.flow, d.doc_date, d.summary, d.issuer, d.validity, d.expiry_date,
+        cols = f"""d.id, d.stt, d.doc_number, d.doc_type, d.flow, d.doc_date, d.summary, d.issuer, d.validity, d.expiry_date,
+                  d.secrecy, {EFFECTIVE_SECRECY} AS effective_secrecy,
                   d.folder_id, d.updated_at, d.deleted_at, f.ext, f.state AS file_state, f.ocr_status, f.ocr_progress,
                   f.id AS file_id, f.ext_path IS NOT NULL AS is_external"""
-        base_from = "documents d LEFT JOIN files f ON f.id=d.current_file_id"
-        fts_from = "docs_fts JOIN documents d ON d.id=docs_fts.rowid LEFT JOIN files f ON f.id=d.current_file_id"
+        base_from = "documents d JOIN folders f0 ON f0.id=d.folder_id LEFT JOIN files f ON f.id=d.current_file_id"
+        fts_from = ("docs_fts JOIN documents d ON d.id=docs_fts.rowid JOIN folders f0 ON f0.id=d.folder_id "
+                    "LEFT JOIN files f ON f.id=d.current_file_id")
         with self.lock:
             t0 = time.perf_counter()
             if match:
@@ -157,7 +179,9 @@ class SearchMixin:
             ms = round((time.perf_counter() - t0) * 1000, 1)
         return {"total": total, "rows": rows, "sort_used": sort_used, "ms": ms,
                 "relevance_disabled": bool(match) and sort == "rel" and sort_used == "new",
-                "filters": [{"key": k, "label": LABELS[k], "value": v} for k, v in qf.items()],
+                "filters": [{"key": k, "label": LABELS[k],
+                             "value": SECRECY.get(v, v) if k == "secrecy" else v}
+                            for k, v in qf.items() if not (k == "secrecy" and v not in SECRECY)],
                 "query_errors": query_errors, "text": text}
 
     @staticmethod
