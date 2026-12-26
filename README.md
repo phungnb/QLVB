@@ -1,55 +1,51 @@
-# QLVB — Quản lý văn bản chạy trên máy
+# QLVB — Quản lý văn bản
 
-Phần mềm quản lý văn bản cho văn phòng nhỏ, chạy hoàn toàn trên máy Windows dạng Portable (giải nén là chạy).
-Không cần máy chủ, không cần Internet, **không dùng AI hay dịch vụ ngoài nào**: mọi xử lý (tìm kiếm, OCR, gợi ý thư mục)
-chạy tại máy bằng thuật toán cố định.
+Ứng dụng quản lý văn bản chạy trên máy cá nhân, dữ liệu nằm trong thư mục kho
+do người dùng chọn. MVP dựng trên lõi PoC (`poc/`: tìm FTS5 không dấu,
+Reconciler chống trùng, OCR tiếng Việt, đóng gói Windows).
 
-- Lõi: Python 3.12, SQLite (WAL + FTS5), FastAPI chỉ nghe 127.0.0.1 kèm token phiên.
-- Giao diện: HTML/JS thuần trong cửa sổ pywebview (Edge WebView2).
-- OCR: Tesseract + gói tiếng Việt, chạy nền.
+## Tính năng (MVP 0.1.0)
 
-## Build trên máy Windows (không cần GitHub)
+- **Bể chứa hàng loạt**: thảy cả loạt file (hoặc cả thư mục) vào, phần mềm tự phân loại loại/số/ngành kèm lý do/cấp/thư mục đích 3 cấp ngành › cấp › loại/tên chuẩn/hạn; bản trùng tự loại, bấm **Lưu tất cả tệp sẵn sàng** là lưu hết + tự vào sổ, có **Hoàn tác đợt vừa lưu**.
+- **Nhận văn bản kéo-thả**: tự trích chữ (txt/md/csv, docx/xlsx/pptx, pdf),
+  gợi ý loại văn bản, số hiệu, ngày, trích yếu, hạn xử lý và tên file theo
+  quy ước; người dùng duyệt/sửa rồi mới lưu. File trùng nội dung (SHA-256)
+  bị chặn, không lưu hai bản.
+- **Cây thư mục chuẩn** theo năm: `00. Văn bản mới` … `08. Quần chúng`, tạo 1 bấm.
+- **Sổ văn bản đi/đến**: tự đánh số sổ theo chiều và năm.
+- **Việc & hạn**: trích hạn từ nội dung ("trước ngày …"), màn hình quá hạn /
+  hôm nay / sắp tới.
+- **Tìm không dấu** toàn văn (FTS5 trên bản đã bỏ dấu) + xem trước nội dung.
+- **Sao lưu 1 bấm**: nén toàn bộ kho + CSDL kèm `MANIFEST.json` chứa SHA-256
+  từng file để kiểm tra khi khôi phục.
 
-```powershell
-# Cần: Python 3.12 (python.org), tùy chọn Tesseract (github.com/UB-Mannheim/tesseract/wiki) để kèm OCR
-powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1
-# Kết quả: QLVB-portable-win64.zip ở thư mục gốc repo
+## Chạy
+
+Không cần cài thư viện ngoài (Python ≥ 3.10, thư viện chuẩn).
+Muốn trích chữ PDF tốt hơn: `pip install PyMuPDF`.
+
+```bash
+python -m qlvb --kho kho-qlvb --port 8765
+# Mở http://127.0.0.1:8765
 ```
 
-Script tự tạo `.venv`, cài đúng phiên bản thư viện đã khóa, kiểm tra mã, chạy toàn bộ kiểm thử, đóng gói, kèm OCR,
-tự kiểm bản đóng gói rồi nén. GitHub Actions gọi đúng script này nên bản build trên máy và trên GitHub giống nhau.
+Giao diện chỉ nghe `127.0.0.1` — không mở ra mạng LAN. Trao đổi file với điện
+thoại qua LAN/QR chỉ làm khi có xác thực + mã hóa (xem lộ trình).
 
-## Chạy khi phát triển
+## Kiểm thử
 
-```powershell
-scripts\run_dev.ps1 --browser          # Windows, sau khi build một lần để có .venv
-```
-```sh
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt && .venv/bin/pip install -e . --no-deps
-.venv/bin/python -m qlvb --browser --root ./QLVB_Data
-.venv/bin/python -m pytest -m "not e2e"   # kiểm thử nghiệp vụ + tình huống người dùng
+```bash
+python -m unittest discover -s tests -v
+python -I poc/test_vnnorm.py
 ```
 
-## Cây thư mục
+CI (`.github/workflows/ci.yml`) chạy test trên Ubuntu + Windows cho mỗi lần
+push. Workflow PoC Windows nặng (50.000 văn bản, OCR, đóng gói) chạy tay bằng
+`workflow_dispatch`; các bước không còn `continue-on-error` nên lỗi là đỏ thật.
 
-```
-src/qlvb/
-  constants.py, errors.py, config.py, logging_setup.py   hằng số, lỗi nghiệp vụ, đường dẫn chạy, nhật ký
-  core/        db.py (lược đồ + migration), vnnorm.py (bỏ dấu tiếng Việt), paths.py (đặt tên tệp), shell.py, utils.py
-  services/    store.py ghép các phần nghiệp vụ: folders, documents, routing, lifecycle, search;
-               extract.py (đọc chữ PDF/DOCX/XLSX), reconcile.py (đối soát đĩa), backup.py (sao lưu, xuất sổ)
-  workers/     ocr.py (OCR nền), inbox.py (thư mục nhận tự động)
-  api/         app.py, security.py, context.py, jobs.py, schemas.py, routes/ (state, documents, files, folders, operations)
-  desktop/     launcher.py (điểm vào QLVB.exe), bridge.py (hộp thoại Windows), selftest.py
-  web/         index.html, app.css, app.js
-tests/
-  unit/, api/  kiểm thử lõi
-  scenarios/   12 nhóm tình huống người dùng không rành công nghệ (kit.py: vai người dùng + kiểm bất biến kho)
-  e2e/         kiểm thử giao diện thật bằng Chromium (Playwright)
-packaging/     QLVB.spec (PyInstaller), run_qlvb.py
-scripts/       build_windows.ps1, run_dev.ps1, run_dev.sh, junit_summary.py
-docs/          HUONG_DAN.txt (người dùng), PHAT_TRIEN.md (lập trình viên)
-poc/           các bài kiểm chứng kỹ thuật ban đầu (lưu tham khảo)
-```
+## Lộ trình
 
-Xem `docs/PHAT_TRIEN.md` để biết quy ước code, cách thêm tính năng, nâng phiên bản thư viện và phát hành.
+Báo cáo tuần/tháng xuất Word; kiểm thể thức + thư viện mẫu theo Nghị định 30;
+lọc trùng/links văn bản liên quan; hoàn tác lần lưu; bộ cài Windows ký số;
+mã hóa kho (SQLCipher + Argon2id đã kiểm chứng ở PoC); trao đổi điện thoại
+qua LAN có xác thực.
