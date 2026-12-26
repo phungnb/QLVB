@@ -145,3 +145,10 @@ td .snip .pg{color:var(--ink);font-weight:600;margin-right:4px}
 .st-cell span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .open-btn{height:22px;padding:0 8px;font-size:12px;flex:none}
 tr:not(:hover):not(.cur) .open-btn{opacity:.55}
+
+/* bể chứa tự phân loại */
+.pool-table{border:1px solid var(--line);border-radius:8px;max-height:320px;overflow:auto;margin-top:10px}
+.pool-row{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-top:1px solid var(--line2)}
+.pool-row:first-child{border-top:0}
+.pool-row .grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.pool-row select{max-width:220px;flex:none}
