@@ -1,4 +1,4 @@
-"""Thao tác kho: nạp, tải lên, quét ổ đĩa, đối soát, sao lưu, xuất sổ, inbox."""
+"""Thao tác kho: nạp, tải lên, quét ổ đĩa, đối soát, sao lưu, xuất sổ, inbox, hoàn tác."""
 import datetime
 import os
 import re
@@ -148,3 +148,15 @@ def inbox_open(ctx: AppContext = Depends(get_ctx)):
     os.makedirs(p, exist_ok=True)
     open_with_os(p)
     return {"ok": True}
+
+
+@router.get("/undo")
+def undo_info(ctx: AppContext = Depends(get_ctx)):
+    """Mô tả thao tác gần nhất có thể hoàn tác (undo = null nếu không còn gì)."""
+    return {"undo": ctx.store.undo_info()}
+
+
+@router.post("/undo")
+def undo(ctx: AppContext = Depends(get_ctx)):
+    r = ctx.store.undo_last()
+    return {"ok": True, **r}

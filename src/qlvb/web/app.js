@@ -75,13 +75,28 @@ async function loadState() {
   const o = st.stats.ocr_running;
   $("#ocrStatus").textContent = !st.ocr_engine && st.stats.ocr_pending ? "Chưa cài OCR: tệp scan chưa tìm được theo nội dung"
     : st.stats.ocr_pending ? `OCR nền: ${st.stats.ocr_pending} tệp chờ${o ? ` · đang chạy trang ${o.ocr_progress || "…"}` : ""}` : "";
-  renderTree(); renderTags(); fillSelects();
+  renderTree(); renderTags(); fillSelects(); refreshUndo();
   for (const [id, k] of [["#dlType", "doc_type"], ["#dlIssuer", "issuer"], ["#dlSigner", "signer"]])
     $(id).innerHTML = ((st.common || {})[k] || []).map((v) => `<option value="${esc(v)}">`).join("");
   // tác vụ nền xong thì tải lại danh sách
   for (const j of st.jobs) {
     if (S.jobs.has(j.id) && j.status !== "RUNNING") { S.jobs.delete(j.id); onJobDone(j); }
   }
+}
+
+async function refreshUndo() {
+  try {
+    const r = await api("/undo"), b = $("#btnUndo");
+    b.disabled = !r.undo;
+    b.title = r.undo ? `Hoàn tác: ${r.undo.description} (Ctrl+Z)` : "Chưa có thao tác nào để hoàn tác";
+  } catch { /* hỏi lại ở lượt tải trạng thái sau */ }
+}
+async function doUndo() {
+  const r = await post("/undo");
+  toast(`Đã hoàn tác: ${r.description}`);
+  S.sel.clear();
+  await loadState(); await loadRows();
+  if (S.cur) showDetail(S.cur).catch(() => {});
 }
 
 function onJobDone(j) {
@@ -710,6 +725,7 @@ function bind() {
   $("#btnClearFilter").onclick = () => { ADV.forEach(([, id]) => ($(id).value = "")); loadRows(); };
   $("#btnSyntax").onclick = () => { const m = modal(SYNTAX); $("#sxClose", m).onclick = closeModal; };
   $("#chips").onclick = (e) => { if (e.target.id === "btnExportHits") guard(exportHits); };
+  $("#btnUndo").onclick = () => guard(doUndo);
   $("#btnImport").onclick = () => guard(importFiles);
   $("#uploadInput").onchange = (e) => guard(async () => { await uploadFiles(e.target.files); e.target.value = ""; });
   $("#btnScan").onclick = () => guard(scanDialog);
@@ -781,6 +797,10 @@ function bind() {
   document.addEventListener("drop", (e) => { dz.classList.remove("drag"); if (!isNative() && e.dataTransfer?.files?.length) guard(() => uploadFiles(e.dataTransfer.files)); });
   document.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("#q").focus(); }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" &&
+        !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && !e.target.isContentEditable && $("#modal").hidden) {
+      e.preventDefault(); if (!$("#btnUndo").disabled) guard(doUndo);
+    }
     if (e.key === "Escape" && !$("#modal").hidden) closeModal();
   });
   $("#modal").addEventListener("mousedown", (e) => { if (e.target.id === "modal") closeModal(); });

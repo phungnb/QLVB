@@ -1,5 +1,11 @@
 # Nhật ký thay đổi
 
+## Chưa phát hành
+- Hoàn tác thao tác gần nhất: nút "Hoàn tác" trên thanh trên cùng (hoặc Ctrl+Z) quay lại thao tác
+  vừa làm — chuyển thư mục, sửa thông tin hàng loạt, đưa vào Thùng rác, đổi tên thư mục.
+  Bấm nhiều lần lùi dần qua các thao tác trước. Rê chuột lên nút để xem thao tác sắp hoàn tác.
+  Chuyển thư mục tự động theo quy tắc khi nạp tệp không tính là thao tác để hoàn tác.
+
 ## 0.4.1 (23/12/2026)
 - Mở tệp bằng phần mềm có sẵn trên máy (trình duyệt, Adobe, Foxit, Word...): nút "Mở" trên từng dòng kết quả,
   nút "Mở tệp" ở bảng chi tiết, bấm đúp STT, bấm một vị trí từ khóa.
