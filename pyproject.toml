@@ -44,7 +44,6 @@ markers = ["e2e: kiểm thử giao diện bằng trình duyệt (cần Playwrigh
 [tool.ruff]
 line-length = 120
 src = ["src", "tests"]
-extend-exclude = ["poc"]
 
 [tool.ruff.lint]
 select = ["E9", "F", "B", "I"]

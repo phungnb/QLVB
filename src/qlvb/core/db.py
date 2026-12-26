@@ -4,8 +4,6 @@ import threading
 
 from .vnnorm import norm
 
-SCHEMA_VERSION = 2
-
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS folders(

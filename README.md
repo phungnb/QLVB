@@ -49,7 +49,6 @@ tests/
 packaging/     QLVB.spec (PyInstaller), run_qlvb.py
 scripts/       build_windows.ps1, run_dev.ps1, run_dev.sh, junit_summary.py
 docs/          HUONG_DAN.txt (người dùng), PHAT_TRIEN.md (lập trình viên)
-poc/           các bài kiểm chứng kỹ thuật ban đầu (lưu tham khảo)
 ```
 
 Xem `docs/PHAT_TRIEN.md` để biết quy ước code, cách thêm tính năng, nâng phiên bản thư viện và phát hành.
