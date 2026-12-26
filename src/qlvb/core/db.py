@@ -88,6 +88,12 @@ MIGRATIONS = {
     2: ["ALTER TABLE documents ADD COLUMN effective_date TEXT DEFAULT ''",
         "ALTER TABLE documents ADD COLUMN expiry_date TEXT DEFAULT ''",
         "CREATE INDEX IF NOT EXISTS ix_doc_expiry ON documents(expiry_date)"],
+    # Sổ đến/đi: số đi + bộ đếm riêng theo chiều và năm (chỉ tăng, không cấp lại số đã dùng).
+    # LƯU Ý khi gộp nhiều nhánh cùng thêm khóa 3: đánh lại số khóa cho các nhánh sau.
+    3: ["ALTER TABLE documents ADD COLUMN sent_no TEXT DEFAULT ''",
+        """CREATE TABLE IF NOT EXISTS register_counters(
+               flow TEXT NOT NULL, year INTEGER NOT NULL, last_no INTEGER NOT NULL,
+               PRIMARY KEY(flow, year))"""],
 }
 
 def init(db):

@@ -78,7 +78,7 @@ def restore_backup(zip_path, target_root):
     return v
 
 COLUMNS = [("STT", "stt", 11), ("Số, ký hiệu", "doc_number", 18), ("Ngày văn bản", "doc_date", 12),
-           ("Loại văn bản", "doc_type", 14), ("Đến/Đi", "flow", 9), ("Số đến", "received_no", 9),
+           ("Loại văn bản", "doc_type", 14), ("Đến/Đi", "flow", 9), ("Số đến", "received_no", 9), ("Số đi", "sent_no", 9),
            ("Ngày đến", "received_date", 11), ("Nơi gửi/nhận", "issuer", 22), ("Trích yếu nội dung", "summary", 50),
            ("Người ký", "signer", 18), ("Hiệu lực", "validity", 13), ("Ngày có hiệu lực", "effective_date", 12), ("Ngày hết hiệu lực", "expiry_date", 12), ("Thư mục", "folder", 20), ("Ghi chú", "notes", 24)]
 
@@ -127,12 +127,29 @@ def export_register(store, out_path, folder_id=None, year=None, flow=None, ids=N
             fids = store.subfolder_ids(folder_id)
             where.append(f"d.folder_id IN ({','.join('?' * len(fids))})"); args += fids
         if year:
-            where.append("substr(d.doc_date,1,4)=?"); args.append(str(year))
+            # Năm của sổ: đến theo ngày đến, đi theo ngày văn bản (thiếu ngày chính lấy ngày còn lại).
+            # Văn bản không có ngày nào được cấp số theo năm nay nên cũng thuộc sổ năm nay.
+            if flow == "DEN":
+                expr = "substr(coalesce(nullif(d.received_date,''), d.doc_date),1,4)"
+            elif flow == "DI":
+                expr = "substr(coalesce(nullif(d.doc_date,''), d.received_date),1,4)"
+            else:
+                expr = "substr(d.doc_date,1,4)"
+            if flow in ("DEN", "DI"):
+                where.append(f"({expr}=? OR ({expr}='' AND ?=?))")
+                args += [str(year), str(year), str(datetime.date.today().year)]
+            else:
+                where.append(f"{expr}=?"); args.append(str(year))
         if flow:
             where.append("d.flow=?"); args.append(flow)
+        order = "d.stt"
+        if flow == "DEN":
+            order = "CAST(d.received_no AS INTEGER), d.stt"
+        elif flow == "DI":
+            order = "CAST(d.sent_no AS INTEGER), d.stt"
         with store.lock:
             rows = store.q(f"""SELECT d.*, fo.name AS folder FROM documents d JOIN folders fo ON fo.id=d.folder_id
-                               WHERE {' AND '.join(where)} ORDER BY d.stt""", args)
+                               WHERE {' AND '.join(where)} ORDER BY {order}""", args)
     cols = list(COLUMNS)
     if snippets:
         cols += [("Trang", "_page", 7), ("Đoạn có từ khóa", "_snip", 60)]

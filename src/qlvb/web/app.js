@@ -409,6 +409,7 @@ async function showDetail(id) {
       <label>Nơi gửi/nhận</label>${inp("issuer", d.issuer)}
       <label>Người ký</label>${inp("signer", d.signer)}
       ${d.flow === "DEN" ? `<label>Số đến</label>${inp("received_no", d.received_no)}<label>Ngày đến</label>${inp("received_date", fmtDate(d.received_date), "dd/mm/yyyy")}` : ""}
+      ${d.flow === "DI" ? `<label>Số đi</label>${inp("sent_no", d.sent_no)}` : ""}
       <label>Hiệu lực</label>${sel("validity", E.validity, d.validity)}
       <label>Có hiệu lực từ</label>${inp("effective_date", fmtDate(d.effective_date), "dd/mm/yyyy")}
       <label>Hết hiệu lực</label><div>${inp("expiry_date", fmtDate(d.expiry_date), "dd/mm/yyyy (trống = không thời hạn)")}
@@ -453,7 +454,7 @@ async function showDetail(id) {
         await api("/docs", { method: "PATCH", body: { ids: [id], fields: { [k]: v } } });
         d[k] = v; const row = S.rows.find((r) => r.id === id); if (row && k in row) { row[k] = v; renderRows(); }
         if (k === "flow" || k === "expiry_date" || k === "doc_number") { showDetail(id); if (k === "expiry_date") { loadRows(); loadState(); } }
-      } catch (e) { toast(e.message, true); }
+      } catch (e) { toast(e.message, true); if (k === "received_no" || k === "sent_no") showDetail(id); }
     };
     el.addEventListener(el.tagName === "SELECT" ? "change" : "blur", save);
   });
@@ -667,6 +668,16 @@ async function folderMenu(fid) {
 }
 const saveExp = () => localStorage.setItem("qlvb_exp", JSON.stringify([...S.expanded]));
 
+async function exportRegisterFlow(flow) {
+  const label = flow === "DEN" ? "sổ đến" : "sổ đi";
+  const y = await promptText(`Xuất ${label}`, "Năm của sổ", String(new Date().getFullYear()));
+  if (!y) return;
+  if (!/^\d{4}$/.test(y) || +y < 1900 || +y > 2100) { toast("Năm không hợp lệ, hãy nhập 4 chữ số, ví dụ 2026", true); return; }
+  const r = await post("/export", { folder_id: null, year: +y, flow });
+  toast(`Đã xuất ${label} năm ${y}: ${r.rows} dòng ra ${r.path}`);
+  await post("/reveal_path", { path: r.path }).catch(() => {});
+}
+
 async function exportRegister(folder_id = null) {
   const y = $("#fYear").value ? +$("#fYear").value : null, flow = $("#fFlow").value || null;
   const r = await post("/export", { folder_id, year: y, flow });
@@ -718,6 +729,8 @@ function bind() {
   $("#moreMenu").onclick = (e) => guard(async () => {
     const a = e.target.closest("button")?.dataset.act; $("#moreMenu").hidden = true;
     if (a === "export") await exportRegister(S.view.kind === "folder" ? S.view.folder_id : null);
+    if (a === "export-den") await exportRegisterFlow("DEN");
+    if (a === "export-di") await exportRegisterFlow("DI");
     if (a === "backup") { const j = await post("/backup"); S.jobs.add(j.id); toast("Đang sao lưu…"); }
     if (a === "reconcile") { const j = await post("/reconcile/run"); await waitJob(j.id); await loadState(); reconcileDialog(); }
     if (a === "rules") await rulesDialog();

@@ -40,7 +40,7 @@ class SearchMixin:
         tags = " ".join(r["name"] for r in self.q(
             "SELECT t.name FROM tags t JOIN doc_tags dt ON dt.tag_id=t.id WHERE dt.document_id=?", (doc_id,)))
         meta = " ".join([d["stt"], d["doc_number"] or "", d["doc_type"] or "", d["summary"] or "", d["issuer"] or "",
-                         d["signer"] or "", d["notes"] or "", d["received_no"] or "", tags])
+                         d["signer"] or "", d["notes"] or "", d["received_no"] or "", d.get("sent_no") or "", tags])
         body = self.file_text(d["current_file_id"]) if d["current_file_id"] else ""
         self.db.execute("INSERT INTO docs_fts(rowid,meta,body) VALUES(?,?,?)",
                         (doc_id, _with_parts(norm(meta)), _with_parts(norm(body))))
@@ -127,7 +127,7 @@ class SearchMixin:
             args += [today.isoformat(), (today + datetime.timedelta(days=int(expiring_days))).isoformat()]
         match = self.to_match(text) if text else ""
         cols = """d.id, d.stt, d.doc_number, d.doc_type, d.flow, d.doc_date, d.summary, d.issuer, d.validity, d.expiry_date,
-                  d.folder_id, d.updated_at, d.deleted_at, f.ext, f.state AS file_state, f.ocr_status, f.ocr_progress,
+                  d.received_no, d.sent_no, d.folder_id, d.updated_at, d.deleted_at, f.ext, f.state AS file_state, f.ocr_status, f.ocr_progress,
                   f.id AS file_id, f.ext_path IS NOT NULL AS is_external"""
         base_from = "documents d LEFT JOIN files f ON f.id=d.current_file_id"
         fts_from = "docs_fts JOIN documents d ON d.id=docs_fts.rowid LEFT JOIN files f ON f.id=d.current_file_id"
