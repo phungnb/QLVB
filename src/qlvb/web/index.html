@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QLVB - Quản lý văn bản</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="banner" class="banner" hidden></div>
+<header class="top">
+  <div class="brand">QLVB</div>
+  <label class="search">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input id="q" type="search" placeholder="Tìm theo từ khóa, số ký hiệu, trích yếu, nhãn (gõ không dấu được)" aria-label="Tìm kiếm" autocomplete="off">
+  </label>
+  <div class="seg" role="group" aria-label="Sắp xếp">
+    <button id="sortNew" class="on">Mới nhất</button>
+    <button id="sortRel">Liên quan</button>
+  </div>
+  <button id="btnImport" class="primary">+ Nạp tệp</button>
+  <button id="btnScan">Quét ổ đĩa</button>
+  <div class="menu">
+    <button id="btnMore" aria-haspopup="true">Thêm ▾</button>
+    <div id="moreMenu" class="menu-pop" hidden>
+      <button data-act="export">Xuất sổ văn bản (.xlsx)</button>
+      <button data-act="backup">Sao lưu ngay</button>
+      <button data-act="reconcile">Đối soát tệp với kho</button>
+      <button data-act="inbox">Mở thư mục nhận tự động (máy scan)</button>
+      <button data-act="rules">Quy tắc tự xếp thư mục</button>
+      <button data-act="about">Thông tin</button>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="side" aria-label="Thư mục">
+    <button id="navPool" class="nav pool"><span>Bể chứa</span><span id="poolBadge" class="badge">0</span></button>
+    <button id="navExp" class="nav warn" hidden><span>Sắp hết hiệu lực (30 ngày)</span><span id="expBadge">0</span></button>
+    <div class="side-h">Thư mục <button id="btnNewFolder" class="mini" title="Tạo thư mục cấp gốc" aria-label="Tạo thư mục">+</button></div>
+    <div id="tree"></div>
+    <div class="side-h">Nhãn</div>
+    <div id="tags" class="tags"></div>
+    <div class="grow"></div>
+    <button id="navRecon" class="nav warn"><span>Tệp cần đối soát</span><span id="reconBadge">0</span></button>
+    <button id="navTrash" class="nav"><span>Thùng rác (30 ngày)</span><span id="trashBadge">0</span></button>
+    <div id="ocrStatus" class="ocr-status"></div>
+  </nav>
+
+  <main class="center">
+    <div class="toolbar">
+      <div id="title" class="ttl">Tất cả văn bản</div>
+      <div id="count" class="muted"></div>
+      <div class="grow"></div>
+      <select id="fValidity" aria-label="Lọc hiệu lực"><option value="">Mọi hiệu lực</option></select>
+      <select id="fFlow" aria-label="Lọc đến/đi"><option value="">Đến/Đi/Nội bộ</option></select>
+      <input id="fYear" type="number" min="1980" max="2100" placeholder="Năm" aria-label="Lọc năm" class="year">
+      <button id="btnFilter" aria-expanded="false" aria-controls="adv">Lọc thêm ▾</button>
+    </div>
+    <div id="adv" class="adv" hidden>
+      <label>Từ ngày <input id="fFrom" placeholder="dd/mm/yyyy" class="date"></label>
+      <label>Đến ngày <input id="fTo" placeholder="dd/mm/yyyy" class="date"></label>
+      <label>Loại <input id="fType" list="dlType" placeholder="Quyết định…"></label>
+      <label>Nơi gửi/nhận <input id="fIssuer" list="dlIssuer"></label>
+      <label>Người ký <input id="fSigner" list="dlSigner"></label>
+      <label>Dạng tệp <select id="fExt"><option value="">Mọi dạng</option><option value="pdf">PDF</option><option value="word">Word</option><option value="excel">Excel</option><option value="anh">Ảnh/scan</option></select></label>
+      <button id="btnClearFilter" class="link">Xóa lọc</button>
+      <button id="btnSyntax" class="link">Mẹo tìm nhanh</button>
+      <datalist id="dlType"></datalist><datalist id="dlIssuer"></datalist><datalist id="dlSigner"></datalist>
+    </div>
+    <div id="chips" class="chips" hidden></div>
+    <div id="batch" class="batch" hidden>
+      <span id="batchN"></span>
+      <select id="bMove" aria-label="Chuyển vào thư mục"><option value="">Chuyển vào thư mục…</option></select>
+      <button id="bNewFolder">+ Thư mục mới</button>
+      <select id="bValidity" aria-label="Đặt hiệu lực"><option value="">Đặt hiệu lực…</option></select>
+      <select id="bFlow" aria-label="Đặt đến/đi"><option value="">Đặt Đến/Đi…</option></select>
+      <button id="bType">Gán loại VB</button>
+      <button id="bTag">Gán nhãn</button>
+      <button id="bTrash" class="danger">Xóa</button>
+      <button id="bRestore" hidden>Khôi phục</button>
+      <button id="bPurge" class="danger" hidden>Xóa vĩnh viễn</button>
+      <button id="bClear" class="link">Bỏ chọn</button>
+    </div>
+    <div class="table-wrap" id="dropzone">
+      <table id="grid">
+        <thead><tr>
+          <th class="c-chk"><input type="checkbox" id="chkAll" aria-label="Chọn tất cả"></th>
+          <th class="c-stt">STT</th><th class="c-num">Số, ký hiệu</th><th class="c-date">Ngày VB</th>
+          <th>Trích yếu</th><th class="c-type">Loại</th><th class="c-val">Hiệu lực</th><th class="c-st">Tệp</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div id="empty" class="empty" hidden></div>
+      <div id="more" class="more" hidden><button id="btnMoreRows">Tải thêm</button></div>
+    </div>
+    <div class="foot muted">Nút “Mở” hoặc bấm đúp STT: mở tệp bằng phần mềm trên máy · Bấm lần nữa vào ô để sửa · Enter lưu · Esc hủy · Kéo-thả tệp vào đây để nạp</div>
+  </main>
+
+  <aside class="right" id="detail" aria-label="Chi tiết văn bản">
+    <div class="empty">Chọn một văn bản để xem trước</div>
+  </aside>
+</div>
+
+<div id="modal" class="modal" hidden><div class="dlg" role="dialog" aria-modal="true"><div id="modalBody"></div></div></div>
+<div id="toast" class="toast" hidden></div>
+<input id="uploadInput" type="file" multiple hidden>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# Công cụ phát triển: kiểm thử, kiểm tra mã, đóng gói.
+pytest==9.2.0
+httpx==0.29.0
+ruff==0.17.8
+pyinstaller==6.22.3

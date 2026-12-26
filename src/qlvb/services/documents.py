@@ -1,0 +1,443 @@
+"""Văn bản: nạp tệp, STT, phiên bản, quét ổ đĩa, sửa thông tin, đổi tên tệp, chuyển thư mục an toàn (pending_ops)."""
+import datetime
+import json
+import logging
+import os
+import re
+import shutil
+import sys
+
+from ..constants import DATE_FIELDS, EDITABLE, FLOWS, VALIDITY
+from ..core.paths import MAX_FULL_PATH, build_filename, file_ext, is_junk
+from ..core.utils import now_iso, sha256_file
+from ..core.vnnorm import norm
+from ..errors import QlvbError
+from .extract import IMAGE_EXT, extract, suggest_meta
+
+SYSTEM_DIRS = {"system volume information", "node_modules", "__pycache__", "windows", "program files",
+               "program files (x86)", "programdata", "appdata", "recovery", "config.msi"}
+
+log = logging.getLogger(__name__)
+
+
+def _valid_date(v):
+    try:
+        d = datetime.date.fromisoformat(str(v).strip())
+    except ValueError:
+        raise QlvbError(f"Ngày không hợp lệ: {v} (cần dạng YYYY-MM-DD và là ngày có thật)")
+    if not 1900 <= d.year <= 2100:
+        raise QlvbError(f"Năm {d.year} không hợp lý")
+    return d.isoformat()
+
+
+class DocumentMixin:
+    def _next_stt(self, year=None):
+        year = year or datetime.date.today().year
+        row = self.q1("SELECT last_no FROM stt_counters WHERE year=?", (year,))
+        n = (row["last_no"] if row else 0) + 1
+        self.db.execute("INSERT INTO stt_counters(year,last_no) VALUES(?,?) ON CONFLICT(year) DO UPDATE SET last_no=excluded.last_no",
+                        (year, n))
+        return f"{year}-{n:04d}"
+
+    def find_by_sha(self, sha):
+        return self.q1("""SELECT f.id AS file_id, f.document_id, d.is_deleted, d.stt FROM files f
+                          JOIN documents d ON d.id=f.document_id WHERE f.sha256=? ORDER BY d.is_deleted LIMIT 1""", (sha,))
+
+    def _target_name(self, doc, folder_rel, ext, version_no, exclude_file_id=None):
+        dir_abs = os.path.join(self.vault, *folder_rel.split("/"))
+        budget = min(150, MAX_FULL_PATH - len(dir_abs) - 1)
+        if budget < 16:
+            raise QlvbError("Đường dẫn thư mục quá dài, không đặt được tên tệp")
+        name = build_filename(doc["stt"], doc.get("doc_number") or "", doc.get("summary") or "", ext, version_no, budget)
+        rel = f"{folder_rel}/{name}"
+        # tránh trùng tên (hiếm, do cắt ngắn)
+        i = 2
+        base, e = os.path.splitext(name)
+        while True:
+            hit = self.q1("SELECT id FROM files WHERE rel_path=?", (rel,))
+            if not hit or hit["id"] == exclude_file_id:
+                break
+            rel = f"{folder_rel}/{base[: budget - len(e) - 4]}~{i}{e}"
+            i += 1
+        return rel
+
+    def import_file(self, src, mode="COPY", folder_id=None, meta=None, skip_dup=True):
+        """Nạp một tệp. mode: COPY | MOVE | LINK (chỉ lập chỉ mục tại chỗ).
+        Trả về dict {status: ADDED|DUPLICATE|JUNK|ERROR, document_id?, message?}."""
+        src = os.path.abspath(src)
+        name = os.path.basename(src)
+        if is_junk(name):
+            return {"status": "JUNK", "path": src}
+        if not os.path.isfile(src):
+            return {"status": "ERROR", "path": src, "message": "Không đọc được tệp"}
+        sha = sha256_file(src)
+        with self.lock:
+            dup = self.find_by_sha(sha)
+        if dup and skip_dup:
+            return {"status": "DUPLICATE", "path": src, "document_id": dup["document_id"], "stt": dup["stt"],
+                    "in_trash": bool(dup["is_deleted"])}
+        text, needs_ocr, _ = extract(src)
+        sug = suggest_meta(name, text)
+        m = {"summary": os.path.splitext(name)[0]}
+        m.update(sug)
+        m.update({k: v for k, v in (meta or {}).items() if k in EDITABLE and v})
+        ext = file_ext(name)
+        st = os.stat(src)
+        with self.lock:
+            fid_folder = folder_id or self.pool_id
+            folder = self.folder(fid_folder)
+            with self.tx():
+                stt = self._next_stt()
+                cur = self.db.execute(
+                    f"INSERT INTO documents(folder_id,stt,{','.join(m.keys())}) VALUES(?,?,{','.join('?' * len(m))})",
+                    (fid_folder, stt, *m.values()))
+                doc_id = cur.lastrowid
+                doc = self.q1("SELECT * FROM documents WHERE id=?", (doc_id,))
+                if mode == "LINK":
+                    rel, extp = None, src
+                else:
+                    rel, extp = self._target_name(doc, folder["rel_dir"], ext, 1), None
+                ocr = "PENDING" if needs_ocr else "NONE"
+                fcur = self.db.execute(
+                    """INSERT INTO files(document_id,version_no,rel_path,ext_path,orig_name,ext,size,mtime_ns,sha256,ocr_status)
+                       VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                    (doc_id, 1, rel, extp, name, ext, st.st_size, 0, sha, ocr))
+                file_id = fcur.lastrowid
+                self.db.execute("UPDATE documents SET current_file_id=? WHERE id=?", (file_id, doc_id))
+                if rel:
+                    dst = os.path.join(self.vault, *rel.split("/"))
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    if mode == "MOVE":
+                        try:
+                            os.replace(src, dst)
+                        except OSError:
+                            shutil.copy2(src, dst); os.remove(src)
+                    else:
+                        shutil.copy2(src, dst)
+                    st2 = os.stat(dst)
+                else:
+                    st2 = st
+                self.db.execute("UPDATE files SET mtime_ns=?, size=? WHERE id=?", (st2.st_mtime_ns, st2.st_size, file_id))
+                self._store_text(file_id, text)
+                self._reindex(doc_id)
+                self.audit("IMPORT", doc_id, src=src, mode=mode, stt=stt)
+            # định tuyến tự động nếu nạp vào Bể chứa
+            routed = None
+            if folder["is_pool"]:
+                routed = self.auto_route(doc_id)
+        return {"status": "ADDED", "document_id": doc_id, "stt": stt, "path": src, "routed_to": routed,
+                "ocr": ocr}
+
+    def add_version(self, doc_id, src, note=""):
+        """Thêm phiên bản tệp mới cho văn bản (bản sửa, bản ký). Bản cũ giữ nguyên trên đĩa."""
+        src = os.path.abspath(src)
+        if not os.path.isfile(src):
+            raise QlvbError("Không tìm thấy tệp (hoặc đó là thư mục), hãy chọn một tệp")
+        sha = sha256_file(src)
+        with self.lock:
+            dup = self.find_by_sha(sha)
+            if dup:
+                raise QlvbError(f"Tệp này đã có trong kho (STT {dup['stt']})")
+            doc = self.get_doc(doc_id)
+            folder = self.folder(doc["folder_id"])
+        text, needs_ocr, _ = extract(src)
+        ext = file_ext(src)
+        with self.lock, self.tx():
+            v = self.q1("SELECT max(version_no) AS v FROM files WHERE document_id=?", (doc_id,))["v"] + 1
+            rel = self._target_name(doc, folder["rel_dir"], ext, v)
+            dst = os.path.join(self.vault, *rel.split("/"))
+            shutil.copy2(src, dst)
+            st = os.stat(dst)
+            cur = self.db.execute(
+                """INSERT INTO files(document_id,version_no,rel_path,orig_name,ext,size,mtime_ns,sha256,ocr_status)
+                   VALUES(?,?,?,?,?,?,?,?,?)""",
+                (doc_id, v, rel, os.path.basename(src), ext, st.st_size, st.st_mtime_ns, sha,
+                 "PENDING" if needs_ocr else "NONE"))
+            self.db.execute("UPDATE documents SET current_file_id=?, updated_at=? WHERE id=?", (cur.lastrowid, now_iso(), doc_id))
+            self._store_text(cur.lastrowid, text)
+            self._reindex(doc_id)
+            self.audit("ADD_VERSION", doc_id, version=v, note=note)
+            return cur.lastrowid
+
+    def set_current_version(self, doc_id, file_id):
+        with self.lock, self.tx():
+            f = self.q1("SELECT * FROM files WHERE id=? AND document_id=?", (file_id, doc_id))
+            if not f:
+                raise QlvbError("Không có phiên bản này")
+            self.db.execute("UPDATE documents SET current_file_id=?, updated_at=? WHERE id=?", (file_id, now_iso(), doc_id))
+            self._reindex(doc_id)
+            self.audit("SET_VERSION", doc_id, version=f["version_no"])
+
+    def scan_plan(self, target, mode="COPY", exts=None):
+        """Dry-run: không ghi gì vào kho. Băm từng tệp để báo trùng chính xác."""
+        raw = (target or "").strip()
+        if not raw or not os.path.isabs(raw) or re.fullmatch(r"[A-Za-z]:", raw):
+            raise QlvbError("Hãy chọn một thư mục cụ thể (đường dẫn đầy đủ, ví dụ D:\\Tai lieu cu)")
+        target = os.path.abspath(raw)
+        if not os.path.isdir(target):
+            raise QlvbError("Thư mục không tồn tại")
+        sysdrive = os.environ.get("SystemDrive", "C:") + "\\"
+        if sys.platform == "win32" and os.path.normcase(target) == os.path.normcase(sysdrive):
+            raise QlvbError("Không quét cả ổ hệ thống. Hãy chọn thư mục chứa tài liệu, ví dụ C:\\Users\\ten\\Documents")
+        vault_abs = os.path.normcase(self.vault)
+        if os.path.normcase(target).startswith(vault_abs):
+            raise QlvbError("Không quét chính kho của phần mềm")
+        exts = {e.lower() if e.startswith(".") else "." + e.lower() for e in (exts or [])}
+        items, junk, dup, seen = [], 0, 0, {}
+        # Không quét vào chính phần mềm (kho, sao lưu, sổ đã xuất, nhật ký) và thư mục hệ thống,
+        # kể cả khi người dùng chọn cả ổ D:\ chứa thư mục QLVB.
+        own = {os.path.normcase(self.root)}
+        app_home = os.path.dirname(self.root)
+        if os.path.isfile(os.path.join(app_home, "QLVB.exe")):
+            own.add(os.path.normcase(app_home))
+        for dp, dn, fn in os.walk(target):
+            dn[:] = [d for d in dn if not d.startswith((".", "$", "~")) and d.lower() not in SYSTEM_DIRS
+                     and os.path.normcase(os.path.join(dp, d)) not in own]
+            if os.path.normcase(dp) in own:
+                continue
+            for f in fn:
+                p = os.path.join(dp, f)
+                if is_junk(f):
+                    junk += 1
+                    continue
+                if exts and os.path.splitext(f)[1].lower() not in exts:
+                    continue
+                try:
+                    size = os.path.getsize(p)
+                    sha = sha256_file(p)
+                except OSError:
+                    items.append({"path": p, "result": "ERROR", "size": 0}); continue
+                if sha in seen:
+                    dup += 1
+                    items.append({"path": p, "size": size, "result": "DUP_IN_SCAN", "same_as": seen[sha]}); continue
+                seen[sha] = p
+                with self.lock:
+                    hit = self.find_by_sha(sha)
+                if hit:
+                    dup += 1
+                    items.append({"path": p, "size": size, "result": "DUP_IN_VAULT", "stt": hit["stt"],
+                                  "in_trash": bool(hit["is_deleted"])}); continue
+                ext = os.path.splitext(f)[1].lower()
+                items.append({"path": p, "size": size, "result": "ADD",
+                              "maybe_ocr": ext in IMAGE_EXT or ext == ".pdf"})
+        add = [i for i in items if i["result"] == "ADD"]
+        plan = {"target": target, "mode": mode, "items": items,
+                "counts": {"add": len(add), "dup": dup, "junk": junk,
+                           "error": sum(1 for i in items if i["result"] == "ERROR")}}
+        with self.lock, self.tx():
+            cur = self.db.execute("INSERT INTO scan_jobs(target_path,mode,plan_json,found,dup_skip,junk_skip) VALUES(?,?,?,?,?,?)",
+                                  (target, mode, json.dumps(plan, ensure_ascii=False), len(items) + junk, dup, junk))
+        plan["job_id"] = cur.lastrowid
+        return plan
+
+    def scan_commit(self, job_id, mode=None, progress=None):
+        with self.lock:
+            job = self.q1("SELECT * FROM scan_jobs WHERE id=?", (job_id,))
+        if not job or job["status"] != "PLANNED":
+            raise QlvbError("Phiên quét không hợp lệ hoặc đã chạy")
+        plan = json.loads(job["plan_json"])
+        mode = mode or job["mode"]
+        with self.lock, self.tx():
+            self.db.execute("UPDATE scan_jobs SET status='RUNNING', mode=? WHERE id=?", (mode, job_id))
+        added, results = 0, []
+        todo = [i for i in plan["items"] if i["result"] == "ADD"]
+        for n, it in enumerate(todo, 1):
+            try:
+                r = self.import_file(it["path"], mode=mode)
+            except Exception as e:  # một tệp lỗi không làm hỏng cả phiên
+                r = {"status": "ERROR", "path": it["path"], "message": str(e)}
+            results.append(r)
+            if r["status"] == "ADDED":
+                added += 1
+            if progress:
+                progress(n, len(todo))
+        with self.lock, self.tx():
+            self.db.execute("UPDATE scan_jobs SET status='DONE', added=?, finished_at=? WHERE id=?", (added, now_iso(), job_id))
+        return {"added": added, "errors": [r for r in results if r["status"] == "ERROR"],
+                "duplicates": sum(1 for r in results if r["status"] == "DUPLICATE")}
+
+    def get_doc(self, doc_id):
+        d = self.q1("SELECT * FROM documents WHERE id=?", (doc_id,))
+        if not d:
+            raise QlvbError("Không tìm thấy văn bản")
+        return d
+
+    def doc_detail(self, doc_id):
+        with self.lock:
+            d = self.get_doc(doc_id)
+            d["files"] = self.q("SELECT * FROM files WHERE document_id=? ORDER BY version_no DESC", (doc_id,))
+            d["tags"] = self.q("SELECT t.* FROM tags t JOIN doc_tags dt ON dt.tag_id=t.id WHERE dt.document_id=?", (doc_id,))
+            d["relations"] = self.q(
+                """SELECT r.id, r.kind, 'out' AS dir, d.id AS doc_id, d.stt, d.doc_number, d.summary FROM relations r
+                   JOIN documents d ON d.id=r.to_doc WHERE r.from_doc=?
+                   UNION ALL
+                   SELECT r.id, r.kind, 'in' AS dir, d.id, d.stt, d.doc_number, d.summary FROM relations r
+                   JOIN documents d ON d.id=r.from_doc WHERE r.to_doc=?""", (doc_id, doc_id))
+            d["folder"] = self.folder(d["folder_id"])
+            d["history"] = self.q("SELECT action, detail, created_at FROM audit_logs WHERE document_id=? ORDER BY id DESC LIMIT 30", (doc_id,))
+            d["same_number"] = []
+            key = norm(d["doc_number"] or "").replace(" ", "")
+            if key:
+                for o in self.q("SELECT id, stt, doc_number, summary FROM documents WHERE id!=? AND is_deleted=0 AND doc_number!=''",
+                                (doc_id,)):
+                    if norm(o["doc_number"]).replace(" ", "") == key:
+                        d["same_number"].append(o)
+        return d
+
+    def update_docs(self, ids, fields):
+        fields = {k: (v if v is not None else "") for k, v in fields.items() if k in EDITABLE}
+        if "validity" in fields and fields["validity"] not in VALIDITY:
+            raise QlvbError("Trạng thái hiệu lực không hợp lệ")
+        if "flow" in fields and fields["flow"] not in FLOWS:
+            raise QlvbError("Luồng văn bản không hợp lệ")
+        for k in DATE_FIELDS:
+            if fields.get(k):
+                fields[k] = _valid_date(fields[k])
+        for k in ("doc_number", "doc_type", "issuer", "signer", "received_no"):
+            if k in fields:
+                fields[k] = " ".join(str(fields[k]).split())[:200]  # bỏ xuống dòng, dấu cách thừa
+        if "summary" in fields:
+            fields["summary"] = " ".join(str(fields["summary"]).split())[:2000]
+        if not fields:
+            return
+        with self.lock:
+            today = datetime.date.today().isoformat()
+            was_expired_by_date = set()
+            with self.tx():
+                for i in ids:
+                    cur_doc = self.get_doc(i)
+                    if cur_doc.get("expiry_date") and cur_doc["expiry_date"] < today:
+                        was_expired_by_date.add(i)
+                    eff = fields.get("effective_date", cur_doc.get("effective_date")) or ""
+                    exp = fields.get("expiry_date", cur_doc.get("expiry_date")) or ""
+                    if eff and exp and exp < eff:
+                        raise QlvbError(f"Ngày hết hiệu lực ({exp}) trước ngày có hiệu lực ({eff}) ở văn bản {cur_doc['stt']}")
+                    sets = ",".join(f"{k}=?" for k in fields)
+                    self.db.execute(f"UPDATE documents SET {sets}, updated_at=? WHERE id=?", (*fields.values(), now_iso(), i))
+                    self._reindex(i)
+                    self.audit("UPDATE", i, **fields)
+            if {"doc_number", "summary"} & fields.keys():
+                for i in ids:
+                    try:
+                        self.sync_filename(i)
+                    except QlvbError as e:
+                        # thông tin đã lưu; chỉ tên tệp chưa đổi được vì tệp đang mở. Lần sửa sau sẽ đổi lại.
+                        log.info("Chưa đổi tên tệp của văn bản %s: %s", i, e)
+            if "expiry_date" in fields:
+                if "validity" not in fields and (not fields["expiry_date"] or
+                                                 fields["expiry_date"] >= datetime.date.today().isoformat()):
+                    # gia hạn / bỏ hạn: văn bản tự hết hiệu lực trước đó được trả lại 'Còn hiệu lực'
+                    # (trừ khi bị văn bản khác bãi bỏ)
+                    with self.tx():
+                        for i in was_expired_by_date:
+                            self.db.execute("""UPDATE documents SET validity='CON_HIEU_LUC' WHERE id=? AND validity='HET_HIEU_LUC'
+                                AND NOT EXISTS (SELECT 1 FROM relations WHERE to_doc=? AND kind='BAI_BO')""", (i, i))
+                self.expire_due()
+
+    def sync_filename(self, doc_id):
+        """Đổi tên tệp hiện hành theo STT/Số/Trích yếu nếu văn bản đã nằm trong thư mục (không phải Bể chứa)."""
+        with self.lock:
+            d = self.get_doc(doc_id)
+            folder = self.folder(d["folder_id"])
+            if folder["is_pool"] or d["is_deleted"]:
+                return
+            for f in self.q("SELECT * FROM files WHERE document_id=? AND rel_path IS NOT NULL", (doc_id,)):
+                new_rel = self._target_name(d, folder["rel_dir"], f["ext"], f["version_no"], exclude_file_id=f["id"])
+                if new_rel != f["rel_path"]:
+                    self._move_file(f, new_rel)
+
+    def _relocate(self, moves):
+        """Chuyển cả nhóm tệp của một văn bản: một tệp hỏng (đang mở) thì trả các tệp đã chuyển về chỗ cũ,
+        để dữ liệu và tệp trên đĩa không bao giờ lệch nhau. moves = [(file_row, dst_rel)]."""
+        done = []
+        try:
+            for f, dst in moves:
+                if dst == f["rel_path"]:
+                    continue
+                self._move_file(f, dst)
+                done.append((f["id"], f["rel_path"]))
+        except QlvbError:
+            for fid, old in reversed(done):
+                try:
+                    self._move_file(self.q1("SELECT * FROM files WHERE id=?", (fid,)), old)
+                except QlvbError:
+                    log.exception("Không trả được tệp %s về %s", fid, old)
+            raise
+
+    @staticmethod
+    def _batch_result(ok, errors, verb):
+        if errors:
+            head = f"Đã {verb} {ok} văn bản. " if ok else ""
+            raise QlvbError(head + f"Chưa {verb} được {len(errors)}: " + errors[0])
+        return ok
+
+    def _move_file(self, f, dst_rel):
+        """Di chuyển một tệp trong kho có nhật ký (pending_ops). Gọi khi đang giữ self.lock."""
+        with self.tx():
+            self.db.execute("INSERT INTO pending_ops(op,file_id,src,dst) VALUES('MOVE',?,?,?)", (f["id"], f["rel_path"], dst_rel))
+        src = os.path.join(self.vault, *f["rel_path"].split("/"))
+        dst = os.path.join(self.vault, *dst_rel.split("/"))
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        if os.path.exists(src):
+            try:
+                os.replace(src, dst)
+            except OSError:
+                with self.tx():
+                    self.db.execute("DELETE FROM pending_ops WHERE op='MOVE' AND file_id=?", (f["id"],))
+                raise QlvbError(f"Tệp {os.path.basename(src)} đang mở (Word, Excel, PDF...). Hãy đóng tệp rồi thử lại.")
+        with self.tx():
+            self.db.execute("UPDATE files SET rel_path=? WHERE id=?", (dst_rel, f["id"]))
+            self.db.execute("DELETE FROM pending_ops WHERE op='MOVE' AND file_id=?", (f["id"],))
+
+    def recover_pending(self):
+        """Hoàn tất hoặc hủy các thao tác di chuyển dở dang (sau khi mất điện / bị tắt ngang)."""
+        out = []
+        with self.lock:
+            for op in self.q("SELECT * FROM pending_ops ORDER BY id"):
+                if op["op"] == "MOVE":
+                    s = os.path.exists(os.path.join(self.vault, *op["src"].split("/")))
+                    d = os.path.exists(os.path.join(self.vault, *op["dst"].split("/")))
+                    with self.tx():
+                        if d and not s:
+                            self.db.execute("UPDATE files SET rel_path=? WHERE id=?", (op["dst"], op["file_id"]))
+                            out.append(("ROLL_FORWARD", op["src"], op["dst"]))
+                        else:
+                            out.append(("ROLL_BACK" if s and not d else "CONFLICT", op["src"], op["dst"]))
+                        self.db.execute("DELETE FROM pending_ops WHERE id=?", (op["id"],))
+                elif op["op"] == "MOVE_DIR":
+                    s = os.path.isdir(os.path.join(self.vault, *op["src"].split("/")))
+                    d = os.path.isdir(os.path.join(self.vault, *op["dst"].split("/")))
+                    with self.tx():
+                        if d and not s:
+                            self._apply_dir_rename(op["src"], op["dst"])
+                            out.append(("ROLL_FORWARD", op["src"], op["dst"]))
+                        else:
+                            out.append(("ROLL_BACK", op["src"], op["dst"]))
+                        self.db.execute("DELETE FROM pending_ops WHERE id=?", (op["id"],))
+                if out:
+                    self.audit("RECOVER", None, op=out[-1])
+        return out
+
+    def move_docs(self, ids, folder_id, save_rule=None):
+        """Chuyển văn bản sang thư mục. save_rule = {'kind':..., 'pattern':...} để nhớ quy tắc."""
+        with self.lock:
+            folder = self.folder(folder_id)
+            ok, errors = 0, []
+            for i in ids:
+                d = self.get_doc(i)
+                if d["is_deleted"]:
+                    continue
+                d["folder_id"] = folder_id
+                files = self.q("SELECT * FROM files WHERE document_id=? AND rel_path IS NOT NULL", (i,))
+                try:  # chuyển tệp trước, ghi dữ liệu sau: tệp đang mở thì văn bản giữ nguyên thư mục cũ
+                    self._relocate([(f, self._target_name(d, folder["rel_dir"], f["ext"], f["version_no"],
+                                                          exclude_file_id=f["id"])) for f in files])
+                except QlvbError as e:
+                    errors.append(str(e)); continue
+                with self.tx():
+                    self.db.execute("UPDATE documents SET folder_id=?, updated_at=? WHERE id=?", (folder_id, now_iso(), i))
+                    self.audit("MOVE", i, to=folder["rel_dir"])
+                ok += 1
+            if save_rule and save_rule.get("pattern"):
+                self.add_rule(folder_id, save_rule.get("kind", "NUMBER_CONTAINS"), save_rule["pattern"])
+            self._batch_result(ok, errors, "chuyển")

@@ -1,0 +1,85 @@
+name: Build Windows Portable
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "mvp-*"]
+    paths: ["src/**", "tests/**", "packaging/**", "scripts/**", "requirements*.txt", "pyproject.toml",
+            "docs/HUONG_DAN.txt", ".github/workflows/build-windows.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  test-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cài thư viện
+        run: |
+          pip install -r requirements.txt -r requirements-dev.txt playwright
+          pip install -e . --no-deps
+          python -m playwright install --with-deps chromium
+      - name: Kiểm tra mã
+        run: ruff check src tests
+      - name: Kiểm thử + tình huống người dùng + giao diện
+        run: python -X utf8 -m pytest -rs --junitxml=reports/junit-linux.xml
+      - name: Tóm tắt
+        if: always()
+        run: python -I scripts/junit_summary.py reports/junit-linux.xml >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cài Tesseract (để kèm vào gói)
+        run: choco install tesseract -y --no-progress
+      - name: Build bằng đúng script dùng trên máy lập trình
+        run: ./scripts/build_windows.ps1 -Python python
+      - name: Kiểm thử tình huống trên Windows (có báo cáo)
+        run: |
+          .venv\Scripts\python.exe -X utf8 -m pytest -m "not e2e" -rs --junitxml=reports/junit-win.xml
+          .venv\Scripts\python.exe -I scripts/junit_summary.py reports/junit-win.xml
+      - name: Đóng vai người dùng với QLVB.exe thật (cửa sổ WebView2, hộp thoại Windows, bộ gõ, tệp khóa, máy scan, kéo-thả)
+        id: winexe
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          QLVB_EXE: ${{ github.workspace }}\dist\QLVB\QLVB.exe
+          QLVB_SCREENS: ${{ github.workspace }}\reports\screens
+        run: |
+          .venv\Scripts\python.exe -m pip install --quiet playwright==1.66.1 pywinauto==0.6.9
+          .venv\Scripts\python.exe -X utf8 -m pytest tests/windows -v -s -p no:cacheprovider -o faulthandler_timeout=150 --junitxml=reports/junit-winexe.xml
+      - name: Tóm tắt thử QLVB.exe thật
+        if: always()
+        continue-on-error: true
+        run: .venv\Scripts\python.exe -I scripts/junit_summary.py reports/junit-winexe.xml >> $env:GITHUB_STEP_SUMMARY
+      - name: Lưu ảnh chụp màn hình và báo cáo
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: thu-tren-windows
+          path: reports/
+          if-no-files-found: warn
+      - name: Quét Defender
+        continue-on-error: true
+        run: |
+          & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File "$PWD\dist\QLVB" -DisableRemediation
+      - name: Phát hành bản build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "build-$env:GITHUB_RUN_NUMBER"
+          $files = @("QLVB-portable-win64.zip")
+          if (Test-Path reports) { Compress-Archive -Path reports\* -DestinationPath thu-tren-windows-anh-va-bao-cao.zip -Force; $files += "thu-tren-windows-anh-va-bao-cao.zip" }
+          gh release create $tag @files --title "QLVB bản thử nội bộ $tag" --notes "Bản build tự động từ commit $env:GITHUB_SHA. Giải nén, chạy QLVB.exe. Xem HUONG_DAN.txt." --prerelease --target $env:GITHUB_SHA
