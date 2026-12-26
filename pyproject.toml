@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qlvb"
+version = "0.1.0"
+description = "Quản lý văn bản: nhận văn bản, sổ đi/đến, hạn xử lý, tìm không dấu"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+pdf = ["PyMuPDF"]
+
+
+[tool.setuptools]
+packages = ["qlvb"]
