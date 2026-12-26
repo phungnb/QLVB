@@ -169,6 +169,11 @@ class RoutingMixin:
             d = self.get_doc(doc_id)
             r = self.match_rule(d)
             if r:
-                self.move_docs([doc_id], r["folder_id"])
+                # định tuyến tự động khi nạp không ghi mục hoàn tác: nút Hoàn tác là của người dùng
+                self._no_undo = True
+                try:
+                    self.move_docs([doc_id], r["folder_id"])
+                finally:
+                    self._no_undo = False
                 return r["folder_id"]
         return None

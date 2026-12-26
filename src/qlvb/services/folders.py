@@ -80,6 +80,10 @@ class FolderMixin:
             if f["is_pool"]:
                 raise QlvbError("Không đổi tên Bể chứa")
             self._check_unique_name(new_name, f["parent_id"], exclude_id=fid)
+            # ghi tên cũ trước khi đổi, để hoàn tác đặt lại tên cũ
+            undo_id = self._record_undo(
+                "rename_folder", {"folder_id": fid, "old_name": f["name"]},
+                f"Đổi tên thư mục “{f['name']}” thành “{new_name}”") if new_name != f["name"] else None
             parent_rel = f["rel_dir"].rsplit("/", 1)[0] if "/" in f["rel_dir"] else ""
             new_dir = folder_dirname(new_name, f["sort_order"])
             new_rel = f"{parent_rel}/{new_dir}" if parent_rel else new_dir
@@ -89,6 +93,7 @@ class FolderMixin:
                     self.db.execute("UPDATE folders SET name=? WHERE id=?", (new_name, fid))
                 return
             if self.q1("SELECT id FROM folders WHERE rel_dir=?", (new_rel,)):
+                self._prune_undo(undo_id, None)
                 raise QlvbError("Trùng tên thư mục")
             src = os.path.join(self.vault, *old_rel.split("/"))
             dst = os.path.join(self.vault, *new_rel.split("/"))
@@ -100,6 +105,7 @@ class FolderMixin:
             except OSError:
                 with self.tx():
                     self.db.execute("DELETE FROM pending_ops WHERE op='MOVE_DIR' AND file_id=?", (fid,))
+                self._prune_undo(undo_id, None)
                 raise QlvbError("Không đổi tên được: có tệp trong thư mục đang mở (Word, Excel, PDF) hoặc thư mục "
                                 "đang mở trong Explorer. Hãy đóng lại rồi thử lại.")
             with self.tx():
@@ -124,6 +130,7 @@ class FolderMixin:
                 raise QlvbError("Thư mục còn thư mục con")
             if self.q1("SELECT id FROM documents WHERE folder_id=?", (fid,)):
                 raise QlvbError("Thư mục còn văn bản (kể cả trong thùng rác)")
+            self._drop_undo_refs(folder_ids=[fid])
             with self.tx():
                 self.db.execute("DELETE FROM routing_rules WHERE folder_id=?", (fid,))
                 self.db.execute("DELETE FROM folders WHERE id=?", (fid,))

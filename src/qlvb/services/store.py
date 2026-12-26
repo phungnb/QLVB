@@ -19,9 +19,10 @@ from .folders import FolderMixin
 from .lifecycle import LifecycleMixin
 from .routing import RoutingMixin
 from .search import SearchMixin
+from .undo import UndoMixin
 
 
-class Store(FolderMixin, DocumentMixin, RoutingMixin, LifecycleMixin, SearchMixin):
+class Store(FolderMixin, DocumentMixin, RoutingMixin, LifecycleMixin, SearchMixin, UndoMixin):
     def __init__(self, root):
         self.root = os.path.abspath(root)
         self.vault = os.path.join(self.root, "vault")
@@ -30,6 +31,8 @@ class Store(FolderMixin, DocumentMixin, RoutingMixin, LifecycleMixin, SearchMixi
         os.makedirs(self.data, exist_ok=True)
         os.makedirs(os.path.join(self.vault, TRASH_DIR), exist_ok=True)
         self.lock = threading.RLock()
+        self._undoing = False  # đang hoàn tác: thao tác ngược không tự ghi mục hoàn tác mới
+        self._no_undo = False  # thao tác tự động (định tuyến khi nạp): không ghi mục hoàn tác
         self.db = dbm.connect(os.path.join(self.data, "vault.db"))
         dbm.init(self.db)
         self._ensure_pool()

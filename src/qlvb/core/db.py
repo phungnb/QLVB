@@ -88,6 +88,12 @@ MIGRATIONS = {
     2: ["ALTER TABLE documents ADD COLUMN effective_date TEXT DEFAULT ''",
         "ALTER TABLE documents ADD COLUMN expiry_date TEXT DEFAULT ''",
         "CREATE INDEX IF NOT EXISTS ix_doc_expiry ON documents(expiry_date)"],
+    # 3: hoàn tác thao tác gần nhất (payload_json = trạng thái cũ để quay lại)
+    3: ["""CREATE TABLE IF NOT EXISTS undo_ops(
+            id INTEGER PRIMARY KEY, kind TEXT NOT NULL, payload_json TEXT NOT NULL,
+            description TEXT NOT NULL, created_at TEXT DEFAULT (datetime('now','localtime')),
+            undone INTEGER NOT NULL DEFAULT 0)""",
+        "CREATE INDEX IF NOT EXISTS ix_undo_pending ON undo_ops(undone, id)"],
 }
 
 def init(db):

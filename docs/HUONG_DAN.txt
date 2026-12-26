@@ -44,6 +44,10 @@ QLVB - PHẦN MỀM QUẢN LÝ VĂN BẢN CHẠY TRÊN MÁY (bản thử nội b
    - Văn bản thay thế: mở văn bản mới > "Thêm quan hệ" > "thay thế" > chọn văn bản cũ.
      Văn bản cũ tự chuyển sang "Bị thay thế".
    - Xóa: vào Thùng rác, giữ 30 ngày, khôi phục được.
+   - Hoàn tác: lỡ tay chuyển thư mục, sửa thông tin hàng loạt, xóa vào Thùng rác hay đổi tên
+     thư mục thì bấm nút "Hoàn tác" ở thanh trên cùng (hoặc Ctrl+Z) để quay lại như cũ.
+     Rê chuột lên nút để xem thao tác sắp hoàn tác; bấm nhiều lần lùi dần qua các thao tác trước.
+     Nếu tệp đang mở trong Word/Excel, phần mềm báo rõ và giữ nguyên dữ liệu: đóng tệp rồi bấm lại.
 
 3. LƯU Ý
    - Có thể mở và sửa tệp bằng Office ngay trong kho. Lần mở phần mềm sau, tệp được đánh dấu
