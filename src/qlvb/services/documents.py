@@ -61,7 +61,7 @@ class DocumentMixin:
             i += 1
         return rel
 
-    def import_file(self, src, mode="COPY", folder_id=None, meta=None, skip_dup=True):
+    def import_file(self, src, mode="COPY", folder_id=None, meta=None, skip_dup=True, route=True):
         """Nạp một tệp. mode: COPY | MOVE | LINK (chỉ lập chỉ mục tại chỗ).
         Trả về dict {status: ADDED|DUPLICATE|JUNK|ERROR, document_id?, message?}."""
         src = os.path.abspath(src)
@@ -121,9 +121,9 @@ class DocumentMixin:
                 self._store_text(file_id, text)
                 self._reindex(doc_id)
                 self.audit("IMPORT", doc_id, src=src, mode=mode, stt=stt)
-            # định tuyến tự động nếu nạp vào Bể chứa
+            # định tuyến tự động nếu nạp vào Bể chứa (route=False khi người dùng đã chọn thư mục từng dòng)
             routed = None
-            if folder["is_pool"]:
+            if route and folder["is_pool"]:
                 routed = self.auto_route(doc_id)
         return {"status": "ADDED", "document_id": doc_id, "stt": stt, "path": src, "routed_to": routed,
                 "ocr": ocr}

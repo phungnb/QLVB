@@ -17,11 +17,12 @@ from ..core.paths import warn_location
 from .documents import DocumentMixin
 from .folders import FolderMixin
 from .lifecycle import LifecycleMixin
+from .pool import PoolMixin
 from .routing import RoutingMixin
 from .search import SearchMixin
 
 
-class Store(FolderMixin, DocumentMixin, RoutingMixin, LifecycleMixin, SearchMixin):
+class Store(FolderMixin, DocumentMixin, RoutingMixin, LifecycleMixin, SearchMixin, PoolMixin):
     def __init__(self, root):
         self.root = os.path.abspath(root)
         self.vault = os.path.join(self.root, "vault")
