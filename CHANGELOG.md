@@ -1,5 +1,10 @@
 # Nhật ký thay đổi
 
+## Chưa phát hành
+- Tạo cây thư mục mẫu theo năm (Thêm > Tạo cây thư mục mẫu): mẫu sửa được, mỗi dòng một đường dẫn,
+  `{year}` thay bằng năm; chỉ tạo thư mục chưa có (khớp tên không dấu cùng cấp thì bỏ qua), báo số
+  thư mục đã tạo/bỏ qua.
+
 ## 0.4.1 (23/12/2026)
 - Mở tệp bằng phần mềm có sẵn trên máy (trình duyệt, Adobe, Foxit, Word...): nút "Mở" trên từng dòng kết quả,
   nút "Mở tệp" ở bảng chi tiết, bấm đúp STT, bấm một vị trí từ khóa.

@@ -654,6 +654,31 @@ async function moveDialog(ids, folderId) {
   });
 }
 
+async function folderTreeDialog() {
+  const t = await api("/folder-template");
+  const m = modal(`<h2>Tạo cây thư mục mẫu</h2><div class="body">
+    <div class="muted">Mỗi dòng là một đường dẫn thư mục, các cấp ngăn bằng dấu /. Chữ <code>{year}</code> sẽ thay bằng năm ở dưới.
+    Chỉ tạo thư mục chưa có; thư mục đã có (kể cả viết không dấu) được bỏ qua nên bấm lại không bị trùng.</div>
+    <div class="row"><label>Năm <input id="ty" type="number" min="1900" max="2100" value="${new Date().getFullYear()}" style="width:90px"></label></div>
+    <textarea id="tt" rows="9" style="width:100%" aria-label="Mẫu cây thư mục">${esc(t.lines.join("\n"))}</textarea>
+    <div id="tres" class="muted"></div></div>
+    <div class="actions"><button id="tc">Đóng</button><button id="ts">Lưu mẫu</button><button id="tg" class="primary">Tạo cây</button></div>`);
+  $("#tc", m).onclick = closeModal;
+  $("#ts", m).onclick = () => guard(async () => {
+    const r = await api("/folder-template", { method: "PUT", body: { template: $("#tt").value } });
+    $("#tt").value = r.lines.join("\n"); toast("Đã lưu mẫu cây thư mục");
+  });
+  $("#tg", m).onclick = () => guard(async () => {
+    // lưu mẫu đang sửa trước, để cây tạo ra đúng như đang thấy trên màn hình
+    const saved = await api("/folder-template", { method: "PUT", body: { template: $("#tt").value } });
+    $("#tt").value = saved.lines.join("\n");
+    const r = await post("/folders/tree", { year: $("#ty").value.trim() });
+    $("#tres").textContent = `Năm ${r.year}: đã tạo ${r.created} thư mục, bỏ qua ${r.skipped} thư mục đã có.`;
+    toast(`Đã tạo ${r.created} thư mục, bỏ qua ${r.skipped} thư mục đã có`);
+    await loadState();
+  });
+}
+
 async function folderMenu(fid) {
   const f = folderMap().get(fid);
   const m = modal(`<h2>Thư mục: ${esc(f.name)}</h2><div class="body">
@@ -721,6 +746,7 @@ function bind() {
     if (a === "backup") { const j = await post("/backup"); S.jobs.add(j.id); toast("Đang sao lưu…"); }
     if (a === "reconcile") { const j = await post("/reconcile/run"); await waitJob(j.id); await loadState(); reconcileDialog(); }
     if (a === "rules") await rulesDialog();
+    if (a === "tree") await folderTreeDialog();
     if (a === "inbox") { await post("/inbox/open"); toast("Cài máy scan lưu tệp vào thư mục này, QLVB sẽ tự nạp vào Bể chứa"); }
     if (a === "about") modal(`<h2>QLVB</h2><div class="body"><div>Thư mục dữ liệu: <b>${esc(S.state.root)}</b></div>
       <div>OCR: ${S.state.ocr_engine ? "đã có Tesseract" : "chưa có (tệp scan chưa tìm được theo nội dung)"}</div>

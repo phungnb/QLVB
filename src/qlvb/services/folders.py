@@ -1,10 +1,23 @@
-"""Thư mục: tạo, đổi tên, xóa, độ sâu, bể chứa."""
+"""Thư mục: tạo, đổi tên, xóa, độ sâu, bể chứa, cây thư mục mẫu theo năm."""
+import datetime
+import json
 import os
+import re
 
 from ..constants import MAX_DEPTH, POOL_DIR
 from ..core.paths import MAX_FULL_PATH, folder_dirname
 from ..core.vnnorm import norm
 from ..errors import QlvbError
+
+# Mẫu cây thư mục mặc định: mỗi dòng một đường dẫn, {year} thay bằng năm khi tạo.
+DEFAULT_FOLDER_TEMPLATE = [
+    "{year}/01. Đảng ủy",
+    "{year}/02. Chính quyền",
+    "{year}/03. Đoàn thể",
+    "{year}/04. Tài chính - Kế toán",
+    "{year}/05. Tổ chức - Nhân sự",
+    "{year}/06. Hành chính - Văn thư",
+]
 
 
 class FolderMixin:
@@ -132,6 +145,91 @@ class FolderMixin:
                 os.rmdir(os.path.join(self.vault, *f["rel_dir"].split("/")))
             except OSError:
                 pass
+
+    # ------------------------------------------------ cây thư mục mẫu theo năm
+    @staticmethod
+    def _parse_template(lines):
+        """Chuẩn hóa mẫu: bỏ dòng trống/dòng bắt đầu bằng #, bỏ dòng trùng (không phân biệt dấu).
+        Dòng sai (rỗng một cấp, quá sâu, dấu {} lạ) báo lỗi rõ kèm số dòng."""
+        if isinstance(lines, str):
+            lines = lines.splitlines()
+        out, seen = [], set()
+        for i, raw in enumerate(lines or [], 1):
+            line = str(raw or "").strip().replace("\\", "/").strip("/")
+            if not line or line.startswith("#"):
+                continue
+            rest = line.replace("{year}", "")
+            if "{" in rest or "}" in rest:
+                raise QlvbError(f"Dòng {i} của mẫu có dấu ngoặc lạ: chỉ dùng {{year}} để thay năm")
+            parts = [s.strip() for s in line.split("/")]
+            if any(not s or s in (".", "..") for s in parts):
+                raise QlvbError(f"Dòng {i} của mẫu không hợp lệ: “{raw}” (mỗi cấp thư mục phải có tên)")
+            if len(parts) > MAX_DEPTH:
+                raise QlvbError(f"Dòng {i} của mẫu sâu {len(parts)} cấp, tối đa {MAX_DEPTH} cấp thư mục")
+            if any(len(s) > 100 for s in parts):
+                raise QlvbError(f"Dòng {i} của mẫu có tên thư mục quá dài (tối đa 100 ký tự mỗi cấp)")
+            norm_line = "/".join(norm(s) for s in parts)
+            if norm_line in seen:
+                continue
+            seen.add(norm_line)
+            out.append("/".join(parts))
+        if not out:
+            raise QlvbError("Mẫu cây thư mục đang trống: hãy nhập ít nhất một dòng, ví dụ {year}/01. Đảng ủy")
+        if len(out) > 200:
+            raise QlvbError("Mẫu cây thư mục quá nhiều dòng (tối đa 200 dòng)")
+        return out
+
+    def get_folder_template(self):
+        with self.lock:
+            row = self.q1("SELECT value FROM meta WHERE key='folder_template'")
+        if row and row["value"]:
+            try:
+                return self._parse_template(json.loads(row["value"]))
+            except (ValueError, QlvbError):
+                pass  # mẫu đã lưu hỏng thì dùng mẫu mặc định, không chặn người dùng
+        return list(DEFAULT_FOLDER_TEMPLATE)
+
+    def set_folder_template(self, lines):
+        lines = self._parse_template(lines)
+        with self.lock, self.tx():
+            self.db.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('folder_template',?)",
+                            (json.dumps(lines, ensure_ascii=False),))
+            self.audit("FOLDER_TEMPLATE_SAVE", None, lines=len(lines))
+        return lines
+
+    def create_folder_tree(self, year=None):
+        """Tạo cây thư mục theo mẫu đã lưu, thay {year} bằng năm. Chỉ tạo thư mục chưa có:
+        cùng cấp đã có tên khớp (không phân biệt dấu/hoa thường) thì bỏ qua, chạy lại không trùng."""
+        if year in (None, ""):
+            year = datetime.date.today().year
+        if not re.fullmatch(r"\d{4}", str(year).strip()) or not 1900 <= int(year) <= 2100:
+            raise QlvbError(f"Năm “{year}” không hợp lệ (nhập 4 chữ số, ví dụ {datetime.date.today().year})")
+        year = int(year)
+        lines = self.get_folder_template()  # kiểm toàn bộ mẫu trước khi tạo bất kỳ thư mục nào
+        created, skipped, counted = [], [], set()
+        with self.lock:
+            for line in lines:
+                parent_id, path = None, []
+                for name in line.replace("{year}", str(year)).split("/"):
+                    path.append(name)
+                    key = "/".join(norm(s) for s in path)
+                    first = key not in counted  # thư mục cha chung của nhiều dòng chỉ đếm một lần
+                    counted.add(key)
+                    hit = next((r for r in self.q(
+                        "SELECT id, name FROM folders WHERE coalesce(parent_id,0)=? AND is_pool=0",
+                        (parent_id or 0,)) if norm(r["name"]).strip() == norm(name).strip()), None)
+                    if hit:
+                        parent_id = hit["id"]
+                        if first:
+                            skipped.append("/".join(path))
+                    else:
+                        parent_id = self.create_folder(name, parent_id)
+                        if first:
+                            created.append("/".join(path))
+            with self.tx():
+                self.audit("FOLDER_TREE_CREATE", None, year=year, created=len(created), skipped=len(skipped))
+        return {"year": year, "created": len(created), "skipped": len(skipped),
+                "created_paths": created, "skipped_paths": skipped}
 
     def subfolder_ids(self, fid):
         f = self.folder(fid)

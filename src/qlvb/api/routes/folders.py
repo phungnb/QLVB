@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends
 
 from ..context import AppContext, get_ctx
-from ..schemas import FolderReq, RuleReq
+from ..schemas import FolderReq, FolderTemplateReq, FolderTreeReq, RuleReq
 
 router = APIRouter(prefix="/api")
 
@@ -22,6 +22,21 @@ def folder_rename(fid: int, req: FolderReq, ctx: AppContext = Depends(get_ctx)):
 def folder_del(fid: int, ctx: AppContext = Depends(get_ctx)):
     ctx.store.delete_folder(fid)
     return {"ok": True}
+
+
+@router.get("/folder-template")
+def folder_template(ctx: AppContext = Depends(get_ctx)):
+    return {"lines": ctx.store.get_folder_template()}
+
+
+@router.put("/folder-template")
+def folder_template_save(req: FolderTemplateReq, ctx: AppContext = Depends(get_ctx)):
+    return {"lines": ctx.store.set_folder_template(req.lines if req.lines is not None else req.template)}
+
+
+@router.post("/folders/tree")
+def folder_tree(req: FolderTreeReq, ctx: AppContext = Depends(get_ctx)):
+    return ctx.store.create_folder_tree(req.year)
 
 
 @router.post("/rules")
