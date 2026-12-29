@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sqlite3
 import tempfile
 import time
@@ -47,35 +48,143 @@ def _sha(p):
             h.update(b)
     return h.hexdigest()
 
-def verify_backup(zip_path):
-    bad = []
-    with zipfile.ZipFile(zip_path) as z:
-        man = json.loads(z.read("manifest.json"))
-        for arc, sha in man["files"].items():
-            h = hashlib.sha256()
-            with z.open(arc) as f:
-                for b in iter(lambda: f.read(1 << 20), b""):
-                    h.update(b)
-            if h.hexdigest() != sha:
-                bad.append(arc)
-    return {"ok": not bad, "bad": bad, "files": len(man["files"])}
+def _unsafe_arc(arc):
+    """Đường dẫn trong gói phải nằm gọn trong thư mục đích: không tuyệt đối, không '..',
+    không ổ đĩa Windows, không dấu gạch ngược."""
+    return (not arc or arc.startswith(("/", "\\")) or "\\" in arc or re.match(r"^[A-Za-z]:", arc)
+            or ".." in arc.split("/") or arc == "manifest.json")
 
-def restore_backup(zip_path, target_root):
-    """Giải nén vào một thư mục gốc TRỐNG (máy mới). Kiểm checksum trước khi giải nén."""
+
+def verify_backup(zip_path):
+    """Kiểm gói sao lưu trước khi khôi phục.
+
+    Gói sai cấu trúc (không phải zip, thiếu/hỏng manifest.json, thiếu tệp trong gói,
+    chứa tệp lạ hoặc đường dẫn nguy hiểm) -> ValueError tiếng Việt nêu rõ tên tệp.
+    Tệp sai checksum -> trả về {"ok": False, "bad": [tên tệp hỏng...]} để giao diện hiện rõ.
+    """
+    if not zip_path or not str(zip_path).strip():
+        raise ValueError("Hãy chọn gói sao lưu")
+    if not os.path.isfile(zip_path):
+        raise ValueError(f"Không tìm thấy gói sao lưu: {zip_path}")
+    try:
+        z = zipfile.ZipFile(zip_path)
+    except (zipfile.BadZipFile, OSError):
+        raise ValueError(f"Gói sao lưu hỏng hoặc không phải tệp .zip: {os.path.basename(str(zip_path))}")
+    with z:
+        names = [i.filename for i in z.infolist() if not i.is_dir()]
+        if len(names) != len(set(names)):
+            dup = next(n for n in names if names.count(n) > 1)
+            raise ValueError(f"Gói sao lưu chứa tệp trùng lặp: {dup}")
+        if "manifest.json" not in names:
+            raise ValueError("Gói sao lưu thiếu tệp manifest.json (danh mục kiểm tra), không khôi phục được")
+        try:
+            man = json.loads(z.read("manifest.json"))
+        except (ValueError, UnicodeDecodeError, zipfile.BadZipFile, RuntimeError):
+            raise ValueError("Tệp manifest.json trong gói sao lưu bị hỏng, không đọc được")
+        files = man.get("files") if isinstance(man, dict) else None
+        if not isinstance(files, dict) or not files:
+            raise ValueError("Tệp manifest.json trong gói sao lưu không có danh mục tệp")
+        for arc in files:
+            if _unsafe_arc(arc):
+                raise ValueError(f"Gói sao lưu chứa đường dẫn không hợp lệ: {arc}")
+        for arc in files:
+            if arc not in names:
+                raise ValueError(f"Gói sao lưu thiếu tệp {arc} (có trong manifest.json nhưng không có trong gói)")
+        extra = [n for n in names if n != "manifest.json" and n not in files]
+        if extra:
+            raise ValueError(f"Gói sao lưu chứa tệp không có trong manifest.json: {extra[0]}")
+        if "data/vault.db" not in files:
+            raise ValueError("Gói sao lưu thiếu tệp dữ liệu data/vault.db, không phải gói sao lưu QLVB")
+        bad = []
+        for arc, sha in files.items():
+            info = z.getinfo(arc)
+            if info.flag_bits & 0x1 or (info.external_attr >> 16) & 0o170000 == 0o120000:
+                raise ValueError(f"Gói sao lưu chứa tệp không khôi phục được (mã hóa hoặc liên kết): {arc}")
+            h = hashlib.sha256()
+            try:
+                with z.open(arc) as f:
+                    for b in iter(lambda: f.read(1 << 20), b""):
+                        h.update(b)
+            except (zipfile.BadZipFile, RuntimeError, OSError):
+                bad.append(arc)
+                continue
+            if not isinstance(sha, str) or h.hexdigest() != sha.lower():
+                bad.append(arc)
+    return {"ok": not bad, "bad": bad, "files": len(files), "created": man.get("created", "")}
+
+
+def list_backups(store):
+    """Các gói sao lưu trong thư mục backups của kho, mới nhất trước."""
+    d = os.path.join(store.root, "backups")
+    out = []
+    for p in glob.glob(os.path.join(d, "*.zip")):
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        out.append({"path": p, "name": os.path.basename(p), "size": st.st_size, "_mtime": st.st_mtime,
+                    "modified": datetime.datetime.fromtimestamp(st.st_mtime).strftime("%d/%m/%Y %H:%M")})
+    out.sort(key=lambda x: x.pop("_mtime"), reverse=True)
+    return out
+
+
+def _inside(child, parent):
+    child, parent = os.path.normcase(os.path.abspath(child)), os.path.normcase(os.path.abspath(parent))
+    return child == parent or child.startswith(parent + os.sep)
+
+
+def restore_backup(zip_path, target_root, current_root=None):
+    """Khôi phục vào thư mục MỚI (hoặc trống hẳn). Kiểm checksum trước, không ghi đè
+    thư mục đã có dữ liệu và không khôi phục vào trong kho đang dùng."""
+    if not target_root or not str(target_root).strip():
+        raise ValueError("Hãy nhập thư mục đích để khôi phục")
+    root = os.path.abspath(str(target_root).strip())
+    if current_root and (_inside(root, current_root) or _inside(current_root, root)):
+        raise ValueError("Thư mục đích nằm trong kho đang dùng (hoặc chứa kho đang dùng). "
+                         "Hãy chọn một thư mục mới ở nơi khác để không ghi đè dữ liệu hiện tại.")
+    if os.path.isfile(root):
+        raise ValueError(f"Thư mục đích đang là một tệp, không phải thư mục: {root}")
+    if os.path.isdir(root) and os.listdir(root):
+        raise ValueError("Thư mục đích đã có dữ liệu; hãy chọn thư mục mới hoặc thư mục trống hẳn "
+                         "để không ghi đè dữ liệu cũ.")
     v = verify_backup(zip_path)
     if not v["ok"]:
-        raise ValueError(f"Gói sao lưu hỏng: {len(v['bad'])} tệp sai checksum")
-    if os.path.exists(os.path.join(target_root, "data", "vault.db")):
-        raise ValueError("Thư mục đích đã có dữ liệu; hãy chọn thư mục trống")
-    root = os.path.abspath(target_root)
-    with zipfile.ZipFile(zip_path) as z:
-        for info in z.infolist():
-            dest = os.path.abspath(os.path.join(root, info.filename))
-            if not dest.startswith(root + os.sep):
-                raise ValueError("Gói sao lưu chứa đường dẫn không hợp lệ")
-        z.extractall(root)
-    os.remove(os.path.join(root, "manifest.json"))
-    return v
+        raise ValueError("Gói sao lưu hỏng, các tệp sai checksum: " + ", ".join(v["bad"])
+                         + ". Không khôi phục để tránh mất dữ liệu.")
+    parent = os.path.dirname(root) or os.sep
+    try:
+        os.makedirs(parent, exist_ok=True)
+        staging = tempfile.mkdtemp(prefix=".qlvb_khoi_phuc_", dir=parent)
+    except OSError:
+        raise ValueError(f"Không tạo được thư mục đích: {root}. Hãy kiểm tra lại đường dẫn và quyền ghi.")
+    try:
+        with zipfile.ZipFile(zip_path) as z:
+            man = json.loads(z.read("manifest.json"))
+            for arc in man["files"]:
+                dest = os.path.abspath(os.path.join(staging, *arc.split("/")))
+                if not dest.startswith(os.path.abspath(staging) + os.sep):
+                    raise ValueError(f"Gói sao lưu chứa đường dẫn không hợp lệ: {arc}")
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                with z.open(arc) as src_f, open(dest, "wb") as out_f:
+                    shutil.copyfileobj(src_f, out_f, 1 << 20)
+        if os.path.isdir(root):  # thư mục trống có sẵn: chuyển từng mục vào
+            for name in os.listdir(staging):
+                os.replace(os.path.join(staging, name), os.path.join(root, name))
+            os.rmdir(staging)
+        else:
+            os.replace(staging, root)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)  # chỉ dọn bản sao dở dang do chính lần khôi phục này tạo
+        raise
+    return {**v, "path": root, "target": root}
+
+
+def restore_backup_to(store, zip_path, target_root):
+    """Khôi phục từ giao diện: chặn đích trong kho đang dùng và ghi nhật ký RESTORE_BACKUP."""
+    r = restore_backup(zip_path, target_root, current_root=store.root)
+    with store.lock, store.tx():
+        store.audit("RESTORE_BACKUP", None, path=str(zip_path), target=r["target"], files=r["files"])
+    return r
 
 COLUMNS = [("STT", "stt", 11), ("Số, ký hiệu", "doc_number", 18), ("Ngày văn bản", "doc_date", 12),
            ("Loại văn bản", "doc_type", 14), ("Đến/Đi", "flow", 9), ("Số đến", "received_no", 9),

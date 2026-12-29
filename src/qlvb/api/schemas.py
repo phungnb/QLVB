@@ -82,6 +82,11 @@ class RelinkReq(BaseModel):
     path: str
 
 
+class RestoreReq(BaseModel):
+    path: str = ""
+    target: str = ""
+
+
 class ExportReq(BaseModel):
     folder_id: Optional[int] = None
     year: Optional[int] = None
