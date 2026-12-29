@@ -136,9 +136,6 @@ class PoolMixin:
             self.audit("POOL_SETTINGS", counts={g: len(cleaned[g]) for g in GROUPS})
         return cleaned
 
-    def classify_pool(self, name, text):
-        return classify_text(name, text, self.pool_settings())
-
     def _pool_folder_suggestion(self, cls, doc, text):
         """Ưu tiên: quy tắc định tuyến sẵn có > thư mục tên khớp ngành/loại > Bể chứa."""
         rule = self.match_rule(doc, body=text)

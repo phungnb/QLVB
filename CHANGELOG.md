@@ -1,6 +1,6 @@
 # Nhật ký thay đổi
 
-## Chưa phát hành
+## 0.5.0 (29/12/2026)
 - Bể chứa tự phân loại (Thêm > Bể chứa tự phân loại): chọn cả loạt tệp, máy đọc tên tệp và nội dung để gợi ý
   ngành (Đảng ủy, Chính quyền, Tuyên huấn…), cấp gửi (cấp trên, huyện, xã) và loại văn bản, kèm lý do
   ("thấy từ khóa chi bộ") và thư mục đích gợi ý (ưu tiên quy tắc tự xếp sẵn có, rồi thư mục tên khớp
@@ -35,7 +35,7 @@
   "trong thời hạn 10 ngày") — chỉ gợi ý, không ghi đè hạn người dùng đã nhập. Cột trái thêm mục
   "Việc cần xử lý": Quá hạn / Hôm nay / 7 ngày tới kèm số đếm; nút "Đánh dấu xong" ở bảng chi tiết và
   khi chọn nhiều dòng (có ghi nhật ký). Tìm nhanh bằng cú pháp han:qua-han, han:hom-nay, han:7-ngay,
-  han:da-xong, han:15/01/2027. Dữ liệu cũ tự nâng cấp (migration 3), văn bản cũ mặc định Chưa xử lý.
+  han:da-xong, han:15/01/2027. Dữ liệu cũ tự nâng cấp, văn bản cũ mặc định Chưa xử lý.
 
 ## 0.4.1 (23/12/2026)
 - Mở tệp bằng phần mềm có sẵn trên máy (trình duyệt, Adobe, Foxit, Word...): nút "Mở" trên từng dòng kết quả,

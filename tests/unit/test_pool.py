@@ -45,7 +45,7 @@ def test_settings_mac_dinh_va_sua(store):
     saved = store.set_pool_settings(s)
     assert saved["nganh"][0]["keywords"] == ["phòng họp số 9"]  # trùng không dấu bị loại
     assert store.pool_settings()["nganh"][0]["name"] == "Phòng họp"
-    assert store.classify_pool("x.txt", "Hop tai phong hop so 9")["nganh"] == "Phòng họp"
+    assert classify_text("x.txt", "Hop tai phong hop so 9", store.pool_settings())["nganh"] == "Phòng họp"
 
 
 @pytest.mark.parametrize("bad", [
@@ -63,7 +63,7 @@ def test_settings_sai_bi_chan(store, bad):
 
 def test_settings_rong_duoc_phep(store):
     store.set_pool_settings({"nganh": [], "cap_gui": [], "loai": []})
-    assert store.classify_pool("a.txt", "Báo cáo chi bộ")["nganh"] == ""
+    assert classify_text("a.txt", "Báo cáo chi bộ", store.pool_settings())["nganh"] == ""
 
 
 def test_plan_khong_ghi_vao_kho(store, src):
