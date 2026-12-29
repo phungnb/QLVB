@@ -145,3 +145,11 @@ td .snip .pg{color:var(--ink);font-weight:600;margin-right:4px}
 .st-cell span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .open-btn{height:22px;padding:0 8px;font-size:12px;flex:none}
 tr:not(:hover):not(.cur) .open-btn{opacity:.55}
+
+.audit-filters{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.audit-filters label{display:flex;align-items:center;gap:4px}
+.audit-filters input,.audit-filters select{height:30px}
+.audit-table{border:1px solid var(--line);border-radius:8px;max-height:46vh;overflow:auto}
+.audit-table table{min-width:0}
+.audit-table td{white-space:normal;vertical-align:top;padding:6px 8px;height:auto}
+.audit-table .c-time{width:128px}.audit-table .c-act{width:170px}.audit-table .c-stt2{width:92px}

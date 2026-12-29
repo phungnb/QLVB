@@ -1,5 +1,10 @@
 # Nhật ký thay đổi
 
+## Chưa phát hành
+- Màn hình Nhật ký thao tác (Thêm > Nhật ký thao tác): xem mọi thao tác đã ghi (nạp, sửa, chuyển
+  thư mục, xóa, đổi tên thư mục, sao lưu...), lọc theo văn bản (STT hoặc id), loại thao tác,
+  khoảng ngày và chữ tìm không dấu; xuất đúng bộ lọc đang xem ra Excel.
+
 ## 0.4.1 (23/12/2026)
 - Mở tệp bằng phần mềm có sẵn trên máy (trình duyệt, Adobe, Foxit, Word...): nút "Mở" trên từng dòng kết quả,
   nút "Mở tệp" ở bảng chi tiết, bấm đúp STT, bấm một vị trí từ khóa.

@@ -638,6 +638,60 @@ async function rulesDialog() {
   m.onclick = (e) => guard(async () => { const b = e.target.closest("[data-del]"); if (b) { await api("/rules/" + b.dataset.del, { method: "DELETE" }); rulesDialog(); } });
 }
 
+async function auditDialog() {
+  const m = modal(`<h2>Nhật ký thao tác</h2><div class="body">
+    <div class="audit-filters">
+      <label>Văn bản <input id="auDoc" placeholder="STT (2026-0001) hoặc id" style="width:150px"></label>
+      <label>Thao tác <select id="auAction"><option value="">Mọi thao tác</option></select></label>
+      <label>Từ ngày <input id="auFrom" placeholder="dd/mm/yyyy" style="width:105px"></label>
+      <label>Đến ngày <input id="auTo" placeholder="dd/mm/yyyy" style="width:105px"></label>
+      <label>Tìm chữ <input id="auQ" placeholder="gõ không dấu được" style="width:150px"></label>
+      <button id="auGo" class="primary">Lọc</button>
+    </div>
+    <div id="auCount" class="muted"></div>
+    <div class="audit-table"><table><thead><tr>
+      <th class="c-time">Thời gian</th><th class="c-act">Thao tác</th><th class="c-stt2">STT</th><th>Trích yếu · Chi tiết</th>
+    </tr></thead><tbody id="auRows"></tbody></table></div>
+    <div class="row"><button id="auMore" hidden>Tải thêm</button></div></div>
+    <div class="actions"><button id="auExport">Xuất Excel</button><button id="auClose" class="primary">Đóng</button></div>`);
+  let offset = 0, total = 0;
+  const filters = () => ({
+    document_id: $("#auDoc", m).value.trim() || null,
+    action: $("#auAction", m).value,
+    date_from: parseDate($("#auFrom", m).value), date_to: parseDate($("#auTo", m).value),
+    q: $("#auQ", m).value.trim(),
+  });
+  const load = async (append = false) => {
+    const f = filters();
+    const p = new URLSearchParams({ action: f.action, date_from: f.date_from, date_to: f.date_to,
+                                    q: f.q, limit: 200, offset: append ? offset : 0 });
+    if (f.document_id) p.set("document_id", f.document_id);
+    const r = await api("/audit?" + p);
+    total = r.total; offset = (append ? offset : 0) + r.rows.length;
+    const sel = $("#auAction", m), cur = sel.value;
+    sel.innerHTML = `<option value="">Mọi thao tác</option>` +
+      r.actions.map((a) => `<option value="${esc(a.action)}">${esc(a.label)} (${a.n})</option>`).join("");
+    sel.value = cur;
+    const html = r.rows.map((x) => `<tr><td>${esc(x.created_at)}</td><td>${esc(x.action_label)}</td>
+      <td>${esc(x.stt || "")}</td><td>${esc(x.summary || "")}${x.detail_text ? `<div class="muted">${esc(x.detail_text)}</div>` : ""}</td></tr>`).join("");
+    $("#auRows", m).innerHTML = append ? $("#auRows", m).innerHTML + html
+      : html || `<tr><td colspan="4" class="muted">Không có dòng nhật ký nào khớp bộ lọc</td></tr>`;
+    $("#auCount", m).textContent = `${total.toLocaleString("vi-VN")} dòng nhật ký` +
+      (offset < total ? ` · đang hiện ${offset.toLocaleString("vi-VN")} dòng mới nhất` : "");
+    $("#auMore", m).hidden = offset >= total;
+  };
+  $("#auClose", m).onclick = closeModal;
+  $("#auGo", m).onclick = () => guard(() => load());
+  $("#auMore", m).onclick = () => guard(() => load(true));
+  $("#auQ", m).onkeydown = (e) => { if (e.key === "Enter") guard(() => load()); };
+  $("#auExport", m).onclick = () => guard(async () => {
+    const r = await post("/audit/export", filters());
+    toast(`Đã xuất ${r.rows} dòng nhật ký ra ${r.path}`);
+    await post("/reveal_path", { path: r.path }).catch(() => {});
+  });
+  await load();
+}
+
 async function moveDialog(ids, folderId) {
   const doc = S.rows.find((r) => r.id === ids[0]);
   const prefix = ((doc?.doc_number || "").match(/(QĐ|HĐ|BC|TB|CV|TTr|BB|KH|NQ|CT|QD|HD)/i) || [])[0] || "";
@@ -721,6 +775,7 @@ function bind() {
     if (a === "backup") { const j = await post("/backup"); S.jobs.add(j.id); toast("Đang sao lưu…"); }
     if (a === "reconcile") { const j = await post("/reconcile/run"); await waitJob(j.id); await loadState(); reconcileDialog(); }
     if (a === "rules") await rulesDialog();
+    if (a === "audit") await auditDialog();
     if (a === "inbox") { await post("/inbox/open"); toast("Cài máy scan lưu tệp vào thư mục này, QLVB sẽ tự nạp vào Bể chứa"); }
     if (a === "about") modal(`<h2>QLVB</h2><div class="body"><div>Thư mục dữ liệu: <b>${esc(S.state.root)}</b></div>
       <div>OCR: ${S.state.ocr_engine ? "đã có Tesseract" : "chưa có (tệp scan chưa tìm được theo nội dung)"}</div>

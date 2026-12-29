@@ -97,3 +97,12 @@ class SearchExportReq(BaseModel):
     signer: str = ""
     ext: str = ""
 
+
+
+class AuditExportReq(BaseModel):
+    """Bộ lọc nhật ký thao tác, dùng chung cho xem và xuất Excel."""
+    document_id: Optional[str] = None  # id số hoặc STT dạng 2026-0001
+    action: str = ""
+    date_from: str = ""
+    date_to: str = ""
+    q: str = ""

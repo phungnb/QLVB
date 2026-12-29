@@ -1,4 +1,4 @@
-"""Thao tác kho: nạp, tải lên, quét ổ đĩa, đối soát, sao lưu, xuất sổ, inbox."""
+"""Thao tác kho: nạp, tải lên, quét ổ đĩa, đối soát, sao lưu, xuất sổ, inbox, nhật ký thao tác."""
 import datetime
 import os
 import re
@@ -11,7 +11,17 @@ from ...core.shell import open_with_os
 from ...errors import QlvbError
 from ...services import backup, reconcile
 from ..context import AppContext, get_ctx
-from ..schemas import CommitReq, ExportReq, ImportReq, PathReq, RelinkReq, ResolveReq, ScanReq, SearchExportReq
+from ..schemas import (
+    AuditExportReq,
+    CommitReq,
+    ExportReq,
+    ImportReq,
+    PathReq,
+    RelinkReq,
+    ResolveReq,
+    ScanReq,
+    SearchExportReq,
+)
 
 router = APIRouter(prefix="/api")
 IMPORT_MODES = ("COPY", "MOVE", "LINK")
@@ -148,3 +158,20 @@ def inbox_open(ctx: AppContext = Depends(get_ctx)):
     os.makedirs(p, exist_ok=True)
     open_with_os(p)
     return {"ok": True}
+
+
+@router.get("/audit")
+def audit_list(document_id: Optional[str] = None, action: str = "", date_from: str = "", date_to: str = "",
+               q: str = "", limit: int = 200, offset: int = 0, ctx: AppContext = Depends(get_ctx)):
+    return ctx.store.audit_list(document_id=document_id, action=action or None, date_from=date_from,
+                                date_to=date_to, q=q, limit=limit, offset=offset)
+
+
+@router.post("/audit/export")
+def audit_export(req: AuditExportReq, ctx: AppContext = Depends(get_ctx)):
+    out_dir = os.path.join(ctx.store.root, "exports")
+    os.makedirs(out_dir, exist_ok=True)
+    name = "Nhat_ky_thao_tac_" + datetime.datetime.now().strftime("%Y%m%d_%H%M%S") + ".xlsx"
+    return ctx.store.export_audit_xlsx(os.path.join(out_dir, name), document_id=req.document_id,
+                                       action=req.action or None, date_from=req.date_from,
+                                       date_to=req.date_to, q=req.q)

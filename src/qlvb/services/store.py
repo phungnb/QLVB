@@ -14,6 +14,7 @@ import threading
 from ..constants import FTS_VERSION, TRASH_DIR
 from ..core import db as dbm
 from ..core.paths import warn_location
+from .audit import AuditMixin
 from .documents import DocumentMixin
 from .folders import FolderMixin
 from .lifecycle import LifecycleMixin
@@ -21,7 +22,7 @@ from .routing import RoutingMixin
 from .search import SearchMixin
 
 
-class Store(FolderMixin, DocumentMixin, RoutingMixin, LifecycleMixin, SearchMixin):
+class Store(FolderMixin, DocumentMixin, RoutingMixin, LifecycleMixin, SearchMixin, AuditMixin):
     def __init__(self, root):
         self.root = os.path.abspath(root)
         self.vault = os.path.join(self.root, "vault")
