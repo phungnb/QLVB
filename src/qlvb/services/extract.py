@@ -125,3 +125,52 @@ def suggest_meta(filename, text):
     if vv:
         out["summary"] = vv.group(1).strip()[:300]
     return out
+
+
+# ------------------------------------------------------------------ hạn xử lý
+_DUE_WORDS = (r"(?:truoc ngay|cham nhat(?: ngay)?|han cuoi(?: ngay)?|han chot(?: ngay)?|"
+              r"hoan thanh truoc ngay|bao cao truoc ngay|gui truoc ngay)")
+_DUE_DATE_RE = re.compile(_DUE_WORDS + r"\s+(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4}|\d{2})(?!\d)")
+_DUE_DATE_VN_RE = re.compile(_DUE_WORDS + r"\s+(\d{1,2})\s+thang\s+(\d{1,2})\s+nam\s+(\d{4})")
+_DUE_REL_RE = re.compile(r"(?:trong thoi han|thoi han|trong vong|trong)\s+(\d{1,4})\s+ngay\b")
+
+
+def suggest_due(text, base=None):
+    """Gợi ý hạn xử lý từ nội dung văn bản. Chỉ là gợi ý, trả 'YYYY-MM-DD' hoặc None.
+
+    Nhận: "trước ngày 15/01/2027", "chậm nhất ngày ...", "hạn cuối/chót ngày ...",
+    "trước ngày 15 tháng 1 năm 2027" (có dấu hay không dấu đều được) và
+    "trong thời hạn 10 ngày" / "trong vòng 10 ngày" (cộng từ ngày văn bản `base`,
+    không có thì từ hôm nay). Ngày không có thật (31/02) thì bỏ qua.
+    """
+    import datetime
+
+    from ..core.vnnorm import norm
+
+    hay = norm(text or "")
+    found = []
+    for rx in (_DUE_DATE_RE, _DUE_DATE_VN_RE):
+        for m in rx.finditer(hay):
+            dd, mm, yy = int(m.group(1)), int(m.group(2)), int(m.group(3))
+            if yy < 100:
+                yy += 2000
+            try:
+                d = datetime.date(yy, mm, dd)
+            except ValueError:
+                continue
+            if 1900 <= d.year <= 2100:
+                found.append((m.start(), d))
+    if found:
+        return min(found)[1].isoformat()
+    m = _DUE_REL_RE.search(hay)
+    if m:
+        n = int(m.group(1))
+        if 1 <= n <= 3650:
+            if isinstance(base, str) and base:
+                try:
+                    base = datetime.date.fromisoformat(base)
+                except ValueError:
+                    base = None
+            start = base if isinstance(base, datetime.date) else datetime.date.today()
+            return (start + datetime.timedelta(days=n)).isoformat()
+    return None

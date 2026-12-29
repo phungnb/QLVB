@@ -30,6 +30,12 @@
   vừa làm — chuyển thư mục, sửa thông tin hàng loạt, đưa vào Thùng rác, đổi tên thư mục.
   Bấm nhiều lần lùi dần qua các thao tác trước. Rê chuột lên nút để xem thao tác sắp hoàn tác.
   Chuyển thư mục tự động theo quy tắc khi nạp tệp không tính là thao tác để hoàn tác.
+- Hạn xử lý văn bản: mỗi văn bản có Hạn xử lý, Trạng thái (Chưa xử lý/Đã xong) và Người xử lý (tùy chọn)
+  ở bảng chi tiết. Khi nạp, máy tự gợi ý hạn từ nội dung ("trước ngày 15/01/2027", "chậm nhất ngày ...",
+  "trong thời hạn 10 ngày") — chỉ gợi ý, không ghi đè hạn người dùng đã nhập. Cột trái thêm mục
+  "Việc cần xử lý": Quá hạn / Hôm nay / 7 ngày tới kèm số đếm; nút "Đánh dấu xong" ở bảng chi tiết và
+  khi chọn nhiều dòng (có ghi nhật ký). Tìm nhanh bằng cú pháp han:qua-han, han:hom-nay, han:7-ngay,
+  han:da-xong, han:15/01/2027. Dữ liệu cũ tự nâng cấp (migration 3), văn bản cũ mặc định Chưa xử lý.
 
 ## 0.4.1 (23/12/2026)
 - Mở tệp bằng phần mềm có sẵn trên máy (trình duyệt, Adobe, Foxit, Word...): nút "Mở" trên từng dòng kết quả,

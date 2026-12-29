@@ -115,6 +115,7 @@ class SearchExportReq(BaseModel):
     signer: str = ""
     ext: str = ""
     secrecy: str = ""
+    due: str = ""
 
 
 

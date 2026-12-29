@@ -3,7 +3,7 @@ import os
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from ...constants import FLOWS, RELATIONS, RULE_KINDS, SECRECY, VALIDITY
+from ...constants import FLOWS, RELATIONS, RULE_KINDS, SECRECY, TASK_STATUS, VALIDITY
 from ..context import AppContext, get_ctx
 
 router = APIRouter(prefix="/api")
@@ -21,7 +21,7 @@ def _common_values(store):
         return hit[1]
     val = {k: [r["v"] for r in store.q(f"""SELECT {k} AS v, count(*) AS n FROM documents
                                           WHERE is_deleted=0 AND {k}!='' GROUP BY {k} ORDER BY n DESC LIMIT 100""")]
-           for k in ("doc_type", "issuer", "signer")}
+           for k in ("doc_type", "issuer", "signer", "assignee")}
     _COMMON[store.root] = (stamp, val)
     return val
 
@@ -36,7 +36,7 @@ def state(ctx: AppContext = Depends(get_ctx)):
             "rules": store.list_rules(), "pool_id": store.pool_id, "jobs": ctx.jobs.active(), "root": store.root,
             "ocr_engine": bool(ctx.ocr and ctx.ocr.exe),
             "enums": {"validity": VALIDITY, "flow": FLOWS, "relations": RELATIONS, "rule_kinds": RULE_KINDS,
-                      "secrecy": SECRECY},
+                      "secrecy": SECRECY, "task_status": TASK_STATUS},
             "inbox": {"path": os.path.join(store.root, "inbox"), "stats": getattr(ctx.inbox, "last", None)},
             "last_reconcile": last, "common": common}
 

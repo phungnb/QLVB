@@ -23,11 +23,18 @@ KEYS = {
     "duoi": "ext", "dang": "ext", "tep": "ext",
     "nhan": "tag",
     "mat": "secrecy", "domat": "secrecy",
+    "han": "due", "hanxuly": "due",
 }
 
 LABELS = {"doc_number": "Số, ký hiệu", "doc_type": "Loại", "issuer": "Nơi gửi/nhận", "signer": "Người ký",
           "date_from": "Từ ngày", "date_to": "Đến ngày", "year": "Năm", "ext": "Dạng tệp", "tag": "Nhãn",
-          "secrecy": "Độ mật"}
+          "secrecy": "Độ mật",
+          "due": "Hạn xử lý"}
+
+# han:qua-han / hom-nay / 7-ngay / da-xong / chua-xu-ly / han:15/01/2027
+DUE_WORDS = {"qua-han": "overdue", "quahan": "overdue", "hom-nay": "today", "homnay": "today",
+             "7-ngay": "week", "7ngay": "week", "tuan": "week", "da-xong": "done", "daxong": "done",
+             "xong": "done", "chua-xu-ly": "open", "chua": "open"}
 
 EXT_GROUPS = {
     "word": [".doc", ".docx", ".rtf", ".odt"],
@@ -114,6 +121,17 @@ def parse_query(q):
                 filters[key] = ""  # độ mật gõ sai: không hiện văn bản nào, tránh tưởng là đã lọc
                 return " "
             val = k
+        elif key == "due":
+            word = DUE_WORDS.get(norm(val).strip())
+            if word:
+                val = word
+            else:
+                d = parse_date(val)
+                if not d or not re.fullmatch(r"\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|\d{4}-\d{1,2}-\d{1,2}", val):
+                    errors.append(f"Không hiểu hạn xử lý “{val}” (gõ han:qua-han, han:hom-nay, han:7-ngay, "
+                                  "han:da-xong hoặc han:15/01/2027)")
+                    return " "
+                val = d.isoformat()
         elif key == "ext":
             if not ext_list(val):
                 errors.append(f"Không hiểu dạng tệp “{val}”")

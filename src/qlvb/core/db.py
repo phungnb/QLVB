@@ -102,6 +102,11 @@ MIGRATIONS = {
             description TEXT NOT NULL, created_at TEXT DEFAULT (datetime('now','localtime')),
             undone INTEGER NOT NULL DEFAULT 0)""",
         "CREATE INDEX IF NOT EXISTS ix_undo_pending ON undo_ops(undone, id)"],
+    # Hạn xử lý, trạng thái xử lý, người xử lý.
+    6: ["ALTER TABLE documents ADD COLUMN due_date TEXT DEFAULT ''",
+        "ALTER TABLE documents ADD COLUMN task_status TEXT DEFAULT 'CHUA_XU_LY'",
+        "ALTER TABLE documents ADD COLUMN assignee TEXT DEFAULT ''",
+        "CREATE INDEX IF NOT EXISTS ix_doc_due ON documents(due_date, task_status)"],
 }
 
 def init(db):
