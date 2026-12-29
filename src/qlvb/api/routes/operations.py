@@ -11,7 +11,17 @@ from ...core.shell import open_with_os
 from ...errors import QlvbError
 from ...services import backup, reconcile
 from ..context import AppContext, get_ctx
-from ..schemas import CommitReq, ExportReq, ImportReq, PathReq, RelinkReq, ResolveReq, ScanReq, SearchExportReq
+from ..schemas import (
+    CommitReq,
+    ExportReq,
+    ImportReq,
+    PathReq,
+    RelinkReq,
+    ResolveReq,
+    RestoreReq,
+    ScanReq,
+    SearchExportReq,
+)
 
 router = APIRouter(prefix="/api")
 IMPORT_MODES = ("COPY", "MOVE", "LINK")
@@ -91,6 +101,35 @@ def rec_relink(req: RelinkReq, ctx: AppContext = Depends(get_ctx)):
 @router.post("/backup")
 def do_backup(ctx: AppContext = Depends(get_ctx)):
     return ctx.jobs.start("backup", lambda p: backup.create_backup(ctx.store))
+
+
+@router.get("/backups")
+def backups(ctx: AppContext = Depends(get_ctx)):
+    return {"backups": backup.list_backups(ctx.store), "dir": os.path.join(ctx.store.root, "backups")}
+
+
+def _backup_path(req_path):
+    p = (req_path or "").strip()
+    if not p:
+        raise QlvbError("Hãy chọn gói sao lưu")
+    if not os.path.isabs(p):
+        raise QlvbError("Hãy nhập đường dẫn đầy đủ tới gói sao lưu (ví dụ D:\\QLVB_Data\\backups\\QLVB_backup_....zip)")
+    return p
+
+
+@router.post("/backup/verify")
+def backup_verify(req: PathReq, ctx: AppContext = Depends(get_ctx)):
+    return backup.verify_backup(_backup_path(req.path))
+
+
+@router.post("/backup/restore")
+def backup_restore(req: RestoreReq, ctx: AppContext = Depends(get_ctx)):
+    target = (req.target or "").strip()
+    if not target:
+        raise QlvbError("Hãy nhập thư mục đích để khôi phục (một thư mục mới, chưa có dữ liệu)")
+    if not os.path.isabs(target):
+        raise QlvbError("Hãy nhập đường dẫn đầy đủ của thư mục đích (ví dụ D:\\QLVB_khoi_phuc)")
+    return backup.restore_backup_to(ctx.store, _backup_path(req.path), target)
 
 
 @router.post("/export")

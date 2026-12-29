@@ -667,6 +667,53 @@ async function folderMenu(fid) {
 }
 const saveExp = () => localStorage.setItem("qlvb_exp", JSON.stringify([...S.expanded]));
 
+async function restoreDialog() {
+  const r = await api("/backups");
+  const fmtSize = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
+  const m = modal(`<h2>Khôi phục từ sao lưu</h2><div class="body">
+    <div class="muted">Khôi phục ra một thư mục MỚI, không ghi đè kho đang dùng. Phần mềm kiểm tra gói trước;
+      gói hỏng sẽ báo rõ tệp nào hỏng và dừng lại.</div>
+    <label>Gói sao lưu trong thư mục backups<br>
+      <select id="bkSel" style="width:100%">${r.backups.map((b) =>
+        `<option value="${esc(b.path)}">${esc(b.name)} · ${esc(b.modified)} · ${fmtSize(b.size)}</option>`).join("")
+        || `<option value="">(chưa có gói nào trong ${esc(r.dir)})</option>`}</select></label>
+    <label>Hoặc đường dẫn đầy đủ tới gói sao lưu (.zip)<br>
+      <input id="bkPath" style="width:100%" value="${esc(r.backups[0]?.path || "")}" placeholder="D:\\QLVB_Data\\backups\\QLVB_backup_....zip"></label>
+    <div class="row"><button id="bkVerify">Kiểm tra gói</button><span id="bkResult" class="muted"></span></div>
+    <label>Thư mục đích (mới hoặc trống hẳn)<br>
+      <input id="bkTarget" style="width:100%" placeholder="D:\\QLVB_khoi_phuc"></label>
+    <div id="bkDone" class="muted"></div></div>
+    <div class="actions"><button id="bkClose">Đóng</button>
+      <button id="bkGo" class="primary" disabled>Khôi phục</button></div>`);
+  let verifiedPath = "";
+  const reset = () => { verifiedPath = ""; $("#bkGo", m).disabled = true; $("#bkResult", m).textContent = ""; };
+  $("#bkSel", m).onchange = (e) => { $("#bkPath", m).value = e.target.value; reset(); };
+  $("#bkPath", m).oninput = reset;
+  $("#bkClose", m).onclick = closeModal;
+  $("#bkVerify", m).onclick = () => guard(async () => {
+    const p = $("#bkPath", m).value.trim();
+    const v = await post("/backup/verify", { path: p });
+    if (v.ok) {
+      verifiedPath = p; $("#bkGo", m).disabled = false;
+      $("#bkResult", m).textContent = `Gói tốt: ${v.files} tệp khớp mã kiểm tra. Nhập thư mục đích rồi bấm Khôi phục.`;
+    } else {
+      reset();
+      $("#bkResult", m).textContent = `Gói hỏng, các tệp sai mã kiểm tra: ${v.bad.join(", ")}. Không khôi phục được.`;
+    }
+  });
+  $("#bkGo", m).onclick = () => guard(async () => {
+    const target = $("#bkTarget", m).value.trim();
+    if (!target) { toast("Hãy nhập thư mục đích để khôi phục", true); return; }
+    if (!(await confirmBox("Khôi phục từ sao lưu",
+      `Khôi phục gói đã kiểm tra ra thư mục ${target}? Kho đang dùng không bị thay đổi.`, "Khôi phục"))) return;
+    const res = await post("/backup/restore", { path: verifiedPath, target });
+    $("#bkGo", m).disabled = true;
+    $("#bkDone", m).textContent = `Đã khôi phục xong ${res.files} tệp vào ${res.target}. ` +
+      "Hãy mở thư mục đó để kiểm tra; muốn dùng bản khôi phục thì đóng QLVB và mở từ thư mục đó theo hướng dẫn.";
+    toast("Đã khôi phục xong");
+  });
+}
+
 async function exportRegister(folder_id = null) {
   const y = $("#fYear").value ? +$("#fYear").value : null, flow = $("#fFlow").value || null;
   const r = await post("/export", { folder_id, year: y, flow });
@@ -719,6 +766,7 @@ function bind() {
     const a = e.target.closest("button")?.dataset.act; $("#moreMenu").hidden = true;
     if (a === "export") await exportRegister(S.view.kind === "folder" ? S.view.folder_id : null);
     if (a === "backup") { const j = await post("/backup"); S.jobs.add(j.id); toast("Đang sao lưu…"); }
+    if (a === "restore") await restoreDialog();
     if (a === "reconcile") { const j = await post("/reconcile/run"); await waitJob(j.id); await loadState(); reconcileDialog(); }
     if (a === "rules") await rulesDialog();
     if (a === "inbox") { await post("/inbox/open"); toast("Cài máy scan lưu tệp vào thư mục này, QLVB sẽ tự nạp vào Bể chứa"); }

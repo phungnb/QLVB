@@ -44,6 +44,11 @@ QLVB - PHẦN MỀM QUẢN LÝ VĂN BẢN CHẠY TRÊN MÁY (bản thử nội b
    - Văn bản thay thế: mở văn bản mới > "Thêm quan hệ" > "thay thế" > chọn văn bản cũ.
      Văn bản cũ tự chuyển sang "Bị thay thế".
    - Xóa: vào Thùng rác, giữ 30 ngày, khôi phục được.
+   - Khôi phục từ sao lưu: Thêm > "Khôi phục từ sao lưu" > chọn gói trong danh sách (hoặc dán đường dẫn
+     đầy đủ tới tệp .zip) > bấm "Kiểm tra gói". Gói tốt mới bấm được "Khôi phục"; gói hỏng phần mềm báo
+     rõ tệp nào hỏng. Nhập thư mục đích là một thư mục MỚI (hoặc trống hẳn), ví dụ D:\QLVB_khoi_phuc.
+     Phần mềm không ghi đè kho đang dùng và không khôi phục vào trong kho đang dùng. Khôi phục xong,
+     mở thư mục đích để kiểm tra trước khi dùng.
 
 3. LƯU Ý
    - Có thể mở và sửa tệp bằng Office ngay trong kho. Lần mở phần mềm sau, tệp được đánh dấu
