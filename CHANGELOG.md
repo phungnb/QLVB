@@ -8,6 +8,9 @@
   nội dung (SHA-256) tự loại cả trùng trong đợt lẫn trùng với kho. "Hoàn tác đợt" đưa cả đợt vừa lưu vào
   Thùng rác, không xóa hẳn tệp. Bộ từ khóa ngành/cấp gửi/loại sửa được ngay trong hộp thoại, khớp không
   phân biệt dấu.
+- Tạo cây thư mục mẫu theo năm (Thêm > Tạo cây thư mục mẫu): mẫu sửa được, mỗi dòng một đường dẫn,
+  `{year}` thay bằng năm; chỉ tạo thư mục chưa có (khớp tên không dấu cùng cấp thì bỏ qua), báo số
+  thư mục đã tạo/bỏ qua.
 
 ## 0.4.1 (23/12/2026)
 - Mở tệp bằng phần mềm có sẵn trên máy (trình duyệt, Adobe, Foxit, Word...): nút "Mở" trên từng dòng kết quả,

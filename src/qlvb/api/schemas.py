@@ -1,5 +1,5 @@
 """Mô hình dữ liệu vào của API (pydantic)."""
-from typing import List, Optional
+from typing import List, Optional, Union
 
 from pydantic import BaseModel
 
@@ -34,6 +34,15 @@ class RelReq(BaseModel):
 class FolderReq(BaseModel):
     name: str
     parent_id: Optional[int] = None
+
+
+class FolderTemplateReq(BaseModel):
+    template: str = ""
+    lines: Optional[List[str]] = None
+
+
+class FolderTreeReq(BaseModel):
+    year: Optional[Union[str, int]] = None
 
 
 class RuleReq(BaseModel):

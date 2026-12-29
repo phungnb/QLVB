@@ -17,6 +17,9 @@ QLVB - PHẦN MỀM QUẢN LÝ VĂN BẢN CHẠY TRÊN MÁY (bản thử nội b
      Tệp trùng nội dung (SHA-256) và tệp rác (~$, .tmp) tự bỏ qua.
    - Chuẩn hóa: bấm vào ô trong bảng để sửa Số ký hiệu, Ngày, Trích yếu, Loại, Hiệu lực.
      Tab sang ô kế, Enter lưu và xuống dòng, Esc hủy.
+   - Cây thư mục mẫu: Thêm > "Tạo cây thư mục mẫu" > nhập năm > "Tạo cây" để tạo cả bộ thư mục của năm
+     (Đảng ủy, Chính quyền, Đoàn thể...). Mẫu sửa được ngay trong hộp thoại, mỗi dòng một đường dẫn,
+     chữ {year} thay bằng năm; thư mục đã có được bỏ qua nên bấm lại không bị trùng.
    - Xếp thư mục: tích chọn nhiều dòng > "Chuyển vào thư mục…". Có thể nhớ quy tắc (ví dụ số ký hiệu
      chứa "QĐ" thì tự vào thư mục Quyết định).
      Quy tắc (Thêm > Quy tắc tự xếp thư mục) có 5 kiểu: số ký hiệu chứa, có cụm từ, có bất kỳ từ nào,
