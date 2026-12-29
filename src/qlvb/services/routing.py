@@ -51,12 +51,14 @@ class RoutingMixin:
         with self.lock, self.tx():
             self.db.execute("DELETE FROM routing_rules WHERE id=?", (rid,))
 
-    def _rule_text(self, doc):
-        body = self.file_text(doc["current_file_id"])[:5000] if doc.get("current_file_id") else ""
+    def _rule_text(self, doc, body=None):
+        if body is None:
+            body = self.file_text(doc["current_file_id"])[:5000] if doc.get("current_file_id") else ""
+        body = body[:5000]
         raw = " ".join([doc.get("summary") or "", doc.get("doc_type") or "", doc.get("issuer") or "", body])
         return raw, norm(raw)
 
-    def match_rule(self, doc):
+    def match_rule(self, doc, body=None):
         num = norm(doc.get("doc_number") or "")
         raw = text = None
         for r in self.list_rules():
@@ -67,7 +69,7 @@ class RoutingMixin:
                     return r
                 continue
             if raw is None:
-                raw, text = self._rule_text(doc)
+                raw, text = self._rule_text(doc, body)
             # ANY_WORD/ALL_WORDS: có dấu phẩy/chấm phẩy thì mỗi phần là một cụm khớp nguyên cụm
             # ("hợp đồng, phụ lục" không khớp lẻ tiếng "hop"); không có thì tách theo khoảng trắng ("thép SUS304").
             sep = r"[,;]" if re.search(r"[,;]", p) else r"\s+"

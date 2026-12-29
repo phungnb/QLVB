@@ -23,6 +23,13 @@ QLVB - PHẦN MỀM QUẢN LÝ VĂN BẢN CHẠY TRÊN MÁY (bản thử nội b
      có tất cả các từ (các từ cách nhau dấu phẩy, không phân biệt dấu), và regex.
    - Gợi ý thư mục: mở một văn bản trong Bể chứa, phần mềm gợi ý thư mục dựa trên các văn bản tương tự
      đã xếp trước đây (cần thư mục có ít nhất 8 văn bản). Chỉ gợi ý, bấm "Chuyển vào" mới chuyển.
+   - Bể chứa tự phân loại (Thêm > Bể chứa tự phân loại): chọn cả loạt tệp, bấm "Xem trước phân loại".
+     Máy đọc tên tệp và nội dung, gợi ý ngành (Đảng ủy, Chính quyền, Tuyên huấn...), cấp gửi (cấp trên,
+     huyện, xã), loại văn bản và thư mục đích, kèm lý do như "thấy từ khóa chi bộ". Sửa được thư mục
+     từng dòng, bỏ tích dòng chưa muốn lưu, rồi bấm "Lưu tất cả". Tệp trùng nội dung tự loại và được
+     đếm rõ. Lưu nhầm thì bấm "Hoàn tác đợt": cả đợt vào Thùng rác, không xóa hẳn tệp, khôi phục được.
+     Từ khóa phân loại sửa được ở mục "Sửa từ khóa phân loại" trong cùng hộp thoại (mỗi dòng một mục:
+     Tên: từ khóa 1, từ khóa 2; khớp không phân biệt dấu).
    - Máy scan: cài máy scan lưu tệp vào QLVB_Data\inbox (Thêm > Mở thư mục nhận tự động). Tệp tự vào
      Bể chứa sau vài giây và chạy OCR. Tệp trùng chuyển sang inbox\_trung, tệp lỗi sang inbox\_loi.
    - Thời hạn hiệu lực: nhập "Có hiệu lực từ" và "Hết hiệu lực" ở bảng chi tiết bên phải. Qua ngày hết hạn,

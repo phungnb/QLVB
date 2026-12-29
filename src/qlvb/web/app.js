@@ -490,7 +490,9 @@ async function gotoDoc(id) {
 const HIST = { IMPORT: "Nạp vào kho", UPDATE: "Sửa thông tin", MOVE: "Chuyển thư mục", TRASH: "Xóa vào thùng rác", RESTORE: "Khôi phục",
   TAGS: "Đổi nhãn", ADD_VERSION: "Thêm phiên bản", SET_VERSION: "Đổi bản hiện hành", RELATION_ADD: "Thêm quan hệ",
   MODIFIED_EXTERNALLY: "Tệp bị sửa ngoài ứng dụng", RELINKED: "Tự nối lại tệp đổi tên", OPEN_EXTERNAL: "Mở bằng ứng dụng ngoài",
-  RELINK_MANUAL: "Nối tệp thủ công", RELINK_PICK: "Trỏ lại tệp" };
+  RELINK_MANUAL: "Nối tệp thủ công", RELINK_PICK: "Trỏ lại tệp",
+  POOL_SAVE_ALL: "Lưu cả đợt bể chứa tự phân loại", POOL_UNDO: "Hoàn tác đợt bể chứa (vào thùng rác)",
+  POOL_SETTINGS: "Sửa từ khóa phân loại bể chứa" };
 const RECON_LABEL = { MODIFIED: "sửa ngoài ứng dụng", RELINKED: "tự nối lại", MISSING: "mất tệp", SUGGEST_LINK: "cần xác nhận", DUPLICATE: "bản sao trùng", NEW: "tệp lạ" };
 
 // ------------------------------------------------------------------ hộp thoại
@@ -624,6 +626,100 @@ async function relationDialog(d) {
   });
 }
 
+const POOL_GROUPS = [["nganh", "Ngành"], ["cap_gui", "Cấp gửi"], ["loai", "Loại văn bản"]];
+const poolSettingsText = (rows) => (rows || []).map((r) => `${r.name}: ${r.keywords.join(", ")}`).join("\n");
+function parsePoolSettingsText(text) {
+  return text.split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
+    const i = line.indexOf(":");
+    if (i < 0) throw new Error(`Dòng “${line}” thiếu dấu hai chấm. Mẫu: Đảng ủy: chi bộ, đảng viên`);
+    return { name: line.slice(0, i).trim(), keywords: line.slice(i + 1).split(",").map((x) => x.trim()).filter(Boolean) };
+  });
+}
+
+async function poolDialog() {
+  await loadState();
+  const settings = await api("/pool/settings");
+  const m = modal(`<h2>Bể chứa tự phân loại</h2><div class="body">
+    <div class="muted">Chọn cả loạt tệp, máy gợi ý ngành, cấp gửi, loại văn bản và thư mục đích kèm lý do.
+      Sửa được thư mục từng dòng, tệp trùng tự loại. Chưa lưu gì cho tới khi bấm “Lưu tất cả”.</div>
+    <div class="row"><button id="ppick">Chọn tệp…</button>
+      <span class="muted">hoặc dán đường dẫn tệp vào ô dưới, mỗi dòng một tệp</span></div>
+    <textarea id="ppaths" rows="4" style="width:100%" placeholder="D:\\Tai lieu\\bao cao chi bo.docx"></textarea>
+    <div id="pres" class="muted">Bấm “Xem trước phân loại” để máy đọc tên tệp và nội dung rồi gợi ý.</div>
+    <details><summary>Sửa từ khóa phân loại</summary>
+      <div class="muted" style="font-size:12px">Mỗi dòng một mục theo mẫu <i>Tên: từ khóa 1, từ khóa 2</i>.
+        Khớp không phân biệt dấu, ví dụ “chi bo” cũng khớp “chi bộ”.</div>
+      ${POOL_GROUPS.map(([k, label]) => `<label>${label}<br>
+        <textarea id="pset-${k}" rows="4" style="width:100%">${esc(poolSettingsText(settings[k]))}</textarea></label>`).join("")}
+      <div class="row"><button id="psave-set">Lưu từ khóa</button></div>
+    </details></div>
+    <div class="actions"><button id="pc2">Đóng</button><button id="pundo" disabled>Hoàn tác đợt</button>
+      <button id="pplan">Xem trước phân loại</button><button id="psave" class="primary" disabled>Lưu tất cả</button></div>`);
+  let plan = null, lastDocIds = [];
+  $("#pc2", m).onclick = closeModal;
+  $("#ppick", m).onclick = () => guard(async () => {
+    if (!isNative()) return toast("Hãy dán đường dẫn tệp vào ô, mỗi dòng một tệp", true);
+    const paths = await window.pywebview.api.pick_files();
+    if (paths && paths.length) {
+      const box = $("#ppaths", m);
+      box.value = [box.value.trim(), ...paths].filter(Boolean).join("\n");
+    }
+  });
+  $("#psave-set", m).onclick = () => guard(async () => {
+    const body = {};
+    for (const [k] of POOL_GROUPS) body[k] = parsePoolSettingsText($(`#pset-${k}`, m).value);
+    await api("/pool/settings", { method: "PUT", body });
+    toast("Đã lưu từ khóa phân loại. Bấm “Xem trước phân loại” để áp dụng.");
+  });
+  $("#pplan", m).onclick = () => guard(async () => {
+    const paths = $("#ppaths", m).value.split("\n").map((x) => x.trim()).filter(Boolean);
+    if (!paths.length) return toast("Hãy chọn hoặc dán đường dẫn tệp trước", true);
+    $("#pres", m).innerHTML = "Đang đọc tệp và phân loại…";
+    plan = await post("/pool/plan", { paths });
+    const c = plan.counts;
+    const label = { DUPLICATE: "Trùng, tự loại", ERROR: "Lỗi đọc", JUNK: "Tệp rác, tự bỏ" };
+    $("#pres", m).innerHTML = `<div class="stats">
+      <div class="stat ok"><b>${c.valid}</b>Tệp hợp lệ</div>
+      <div class="stat"><b>${c.duplicate}</b>Tệp trùng, tự loại</div>
+      <div class="stat ${c.error ? "warn" : ""}"><b>${c.error}</b>Lỗi</div>
+      <div class="stat"><b>${c.junk}</b>Tệp rác</div></div>
+      <div class="pool-table">${plan.items.map((it, i) => it.result === "VALID"
+        ? `<div class="pool-row"><input type="checkbox" data-pool-chk="${i}" checked aria-label="Lưu tệp ${esc(it.name)}">
+            <div class="grow"><b title="${esc(it.path)}">${esc(it.name)}</b>
+              <div class="muted">${esc([it.classify.nganh, it.classify.cap_gui, it.classify.loai].filter(Boolean).join(" · ") || "Chưa rõ ngành/cấp/loại")}</div>
+              <div class="muted" style="font-size:12px">${esc(it.reason)}</div></div>
+            <select data-pool-folder="${i}" aria-label="Thư mục đích của ${esc(it.name)}">${folderOptions(true)}</select></div>`
+        : `<div class="pool-row muted"><span></span><div class="grow"><b title="${esc(it.path)}">${esc(it.name || it.path)}</b>
+              <div style="font-size:12px">${esc(it.reason)}</div></div><span>${label[it.result] || it.result}</span></div>`).join("")}</div>`;
+    plan.items.forEach((it, i) => { const sel = $(`[data-pool-folder="${i}"]`, m); if (sel) sel.value = String(it.folder_id); });
+    $("#psave", m).disabled = c.valid === 0;
+    $("#psave", m).textContent = c.valid ? `Lưu tất cả (${c.valid} tệp)` : "Lưu tất cả";
+  });
+  $("#psave", m).onclick = () => guard(async () => {
+    if (!plan) return;
+    const items = plan.items.map((it, i) => ({ it, i }))
+      .filter(({ it, i }) => it.result === "VALID" && $(`[data-pool-chk="${i}"]`, m)?.checked)
+      .map(({ it, i }) => ({ path: it.path, folder_id: +$(`[data-pool-folder="${i}"]`, m).value,
+                             doc_type: it.classify.loai || "" }));
+    if (!items.length) return toast("Chưa tích chọn tệp nào để lưu", true);
+    $("#psave", m).disabled = true;
+    const r = await post("/pool/save-all", { items });
+    lastDocIds = r.doc_ids;
+    $("#pundo", m).disabled = !lastDocIds.length;
+    toast(`Đã lưu ${r.counts.added} tệp${r.counts.duplicate ? `, bỏ qua ${r.counts.duplicate} tệp trùng` : ""}` +
+          `${r.counts.error ? `, ${r.counts.error} lỗi` : ""}. Sai thì bấm “Hoàn tác đợt”.`, r.counts.error > 0);
+    await loadState(); loadRows();
+  });
+  $("#pundo", m).onclick = () => guard(async () => {
+    if (!lastDocIds.length) return;
+    const r = await post("/pool/undo", { doc_ids: lastDocIds });
+    lastDocIds = [];
+    $("#pundo", m).disabled = true;
+    toast(`Đã hoàn tác: ${r.trashed} văn bản vào Thùng rác (không xóa hẳn tệp, khôi phục được)`);
+    await loadState(); loadRows();
+  });
+}
+
 async function rulesDialog() {
   await loadState();
   const m = modal(`<h2>Quy tắc tự xếp thư mục</h2><div class="body">
@@ -720,6 +816,7 @@ function bind() {
     if (a === "export") await exportRegister(S.view.kind === "folder" ? S.view.folder_id : null);
     if (a === "backup") { const j = await post("/backup"); S.jobs.add(j.id); toast("Đang sao lưu…"); }
     if (a === "reconcile") { const j = await post("/reconcile/run"); await waitJob(j.id); await loadState(); reconcileDialog(); }
+    if (a === "pool") await poolDialog();
     if (a === "rules") await rulesDialog();
     if (a === "inbox") { await post("/inbox/open"); toast("Cài máy scan lưu tệp vào thư mục này, QLVB sẽ tự nạp vào Bể chứa"); }
     if (a === "about") modal(`<h2>QLVB</h2><div class="body"><div>Thư mục dữ liệu: <b>${esc(S.state.root)}</b></div>

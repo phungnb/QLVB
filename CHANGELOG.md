@@ -1,5 +1,14 @@
 # Nhật ký thay đổi
 
+## Chưa phát hành
+- Bể chứa tự phân loại (Thêm > Bể chứa tự phân loại): chọn cả loạt tệp, máy đọc tên tệp và nội dung để gợi ý
+  ngành (Đảng ủy, Chính quyền, Tuyên huấn…), cấp gửi (cấp trên, huyện, xã) và loại văn bản, kèm lý do
+  ("thấy từ khóa chi bộ") và thư mục đích gợi ý (ưu tiên quy tắc tự xếp sẵn có, rồi thư mục tên khớp
+  ngành/loại, không rõ thì để ở Bể chứa). Sửa được thư mục từng dòng, bấm "Lưu tất cả" một lần, tệp trùng
+  nội dung (SHA-256) tự loại cả trùng trong đợt lẫn trùng với kho. "Hoàn tác đợt" đưa cả đợt vừa lưu vào
+  Thùng rác, không xóa hẳn tệp. Bộ từ khóa ngành/cấp gửi/loại sửa được ngay trong hộp thoại, khớp không
+  phân biệt dấu.
+
 ## 0.4.1 (23/12/2026)
 - Mở tệp bằng phần mềm có sẵn trên máy (trình duyệt, Adobe, Foxit, Word...): nút "Mở" trên từng dòng kết quả,
   nút "Mở tệp" ở bảng chi tiết, bấm đúp STT, bấm một vị trí từ khóa.

@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from ..errors import QlvbError
 from . import security
 from .context import AppContext
-from .routes import documents, files, folders, operations, state
+from .routes import documents, files, folders, operations, pool, state
 
 log = logging.getLogger(__name__)
 WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
@@ -41,7 +41,7 @@ def create_app(store, token, ocr_worker=None, inbox=None, allowed_hosts=None):
         return JSONResponse({"error": "Lỗi không mong đợi, chi tiết đã ghi vào nhật ký (logs/qlvb.log)"},
                             status_code=500)
 
-    for r in (state, documents, files, folders, operations):
+    for r in (state, documents, files, folders, operations, pool):
         app.include_router(r.router)
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
     return app

@@ -97,3 +97,21 @@ class SearchExportReq(BaseModel):
     signer: str = ""
     ext: str = ""
 
+
+
+class PoolPlanReq(BaseModel):
+    paths: List[str]
+
+
+class PoolSaveItem(BaseModel):
+    path: str
+    folder_id: Optional[int] = None
+    doc_type: str = ""
+
+
+class PoolSaveReq(BaseModel):
+    items: List[PoolSaveItem]
+
+
+class PoolUndoReq(BaseModel):
+    doc_ids: List[int]
