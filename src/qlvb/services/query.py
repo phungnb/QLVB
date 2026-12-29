@@ -9,6 +9,7 @@ import calendar
 import datetime
 import re
 
+from ..constants import SECRECY
 from ..core.vnnorm import norm
 
 KEYS = {
@@ -21,10 +22,12 @@ KEYS = {
     "nam": "year",
     "duoi": "ext", "dang": "ext", "tep": "ext",
     "nhan": "tag",
+    "mat": "secrecy", "domat": "secrecy",
 }
 
 LABELS = {"doc_number": "Số, ký hiệu", "doc_type": "Loại", "issuer": "Nơi gửi/nhận", "signer": "Người ký",
-          "date_from": "Từ ngày", "date_to": "Đến ngày", "year": "Năm", "ext": "Dạng tệp", "tag": "Nhãn"}
+          "date_from": "Từ ngày", "date_to": "Đến ngày", "year": "Năm", "ext": "Dạng tệp", "tag": "Nhãn",
+          "secrecy": "Độ mật"}
 
 EXT_GROUPS = {
     "word": [".doc", ".docx", ".rtf", ".odt"],
@@ -34,6 +37,13 @@ EXT_GROUPS = {
 }
 
 TOKEN = re.compile(r'(?<![\w/\-.])([^\W\d_]+)\s*:\s*(?:"([^"]*)"?|(\S*))')
+
+
+def secrecy_key(value):
+    """Nhận độ mật gõ có dấu/không dấu, có/không dấu cách, gạch nối, gạch dưới: "tối mật", "toi-mat", "TOI_MAT".
+    Trả khóa trong SECRECY, hoặc None nếu không hiểu."""
+    v = re.sub(r"[\s\-_]+", "", norm(value or ""))
+    return {"khongmat": "KHONG_MAT", "noibo": "NOI_BO", "mat": "MAT", "toimat": "TOI_MAT"}.get(v)
 
 
 def parse_date(text, end=False):
@@ -83,6 +93,8 @@ def parse_query(q):
         val = (m.group(2) if m.group(2) is not None else m.group(3) or "").strip()
         if not val:
             errors.append(f"Thiếu giá trị sau “{m.group(1)}:”")
+            if key == "secrecy":
+                filters[key] = ""  # như gõ sai độ mật: không hiện văn bản nào
             return " "
         if key in ("date_from", "date_to"):
             d = parse_date(val, end=key == "date_to")
@@ -94,6 +106,14 @@ def parse_query(q):
             if not re.fullmatch(r"\d{4}", val):
                 errors.append(f"Năm “{val}” phải có 4 chữ số")
                 return " "
+        elif key == "secrecy":
+            k = secrecy_key(val)
+            if not k:
+                errors.append(f"Không hiểu độ mật “{val}” (gõ một trong: " +
+                              ", ".join(SECRECY.values()) + ")")
+                filters[key] = ""  # độ mật gõ sai: không hiện văn bản nào, tránh tưởng là đã lọc
+                return " "
+            val = k
         elif key == "ext":
             if not ext_list(val):
                 errors.append(f"Không hiểu dạng tệp “{val}”")

@@ -93,20 +93,25 @@ MIGRATIONS = {
         """CREATE TABLE IF NOT EXISTS register_counters(
                flow TEXT NOT NULL, year INTEGER NOT NULL, last_no INTEGER NOT NULL,
                PRIMARY KEY(flow, year))"""],
+    # Nhãn độ mật cho văn bản và thư mục.
+    4: ["ALTER TABLE documents ADD COLUMN secrecy TEXT DEFAULT ''",
+        "ALTER TABLE folders ADD COLUMN secrecy TEXT DEFAULT ''"],
 }
 
 def init(db):
     db.executescript(SCHEMA)
     db.execute("INSERT OR IGNORE INTO meta(key,value) VALUES('schema_version','1')")
     cur = int(db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0])
-    cols = {r[1] for r in db.execute("PRAGMA table_info(documents)")}
     for v in sorted(MIGRATIONS):
         if v > cur:
             db.execute("BEGIN IMMEDIATE")
             for sql in MIGRATIONS[v]:
                 m = sql.split("ADD COLUMN ")
-                if len(m) == 2 and m[1].split()[0] in cols:
-                    continue
+                if len(m) == 2:
+                    table = m[0].split()[-1]
+                    cols = {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
+                    if m[1].split()[0] in cols:
+                        continue
                 db.execute(sql)
             db.execute("UPDATE meta SET value=? WHERE key='schema_version'", (str(v),))
             db.execute("COMMIT")

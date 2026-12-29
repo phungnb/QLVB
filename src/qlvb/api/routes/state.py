@@ -3,7 +3,7 @@ import os
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from ...constants import FLOWS, RELATIONS, RULE_KINDS, VALIDITY
+from ...constants import FLOWS, RELATIONS, RULE_KINDS, SECRECY, VALIDITY
 from ..context import AppContext, get_ctx
 
 router = APIRouter(prefix="/api")
@@ -35,7 +35,8 @@ def state(ctx: AppContext = Depends(get_ctx)):
     return {"stats": store.stats(), "folders": store.list_folders(), "tags": store.list_tags(),
             "rules": store.list_rules(), "pool_id": store.pool_id, "jobs": ctx.jobs.active(), "root": store.root,
             "ocr_engine": bool(ctx.ocr and ctx.ocr.exe),
-            "enums": {"validity": VALIDITY, "flow": FLOWS, "relations": RELATIONS, "rule_kinds": RULE_KINDS},
+            "enums": {"validity": VALIDITY, "flow": FLOWS, "relations": RELATIONS, "rule_kinds": RULE_KINDS,
+                      "secrecy": SECRECY},
             "inbox": {"path": os.path.join(store.root, "inbox"), "stats": getattr(ctx.inbox, "last", None)},
             "last_reconcile": last, "common": common}
 

@@ -45,6 +45,10 @@ class FolderTreeReq(BaseModel):
     year: Optional[Union[str, int]] = None
 
 
+class SecrecyReq(BaseModel):
+    secrecy: str = ""
+
+
 class RuleReq(BaseModel):
     folder_id: int
     kind: str
@@ -110,6 +114,7 @@ class SearchExportReq(BaseModel):
     issuer: str = ""
     signer: str = ""
     ext: str = ""
+    secrecy: str = ""
 
 
 
