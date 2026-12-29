@@ -138,7 +138,7 @@ def test_migration_tu_db_cu(tmp_path):
     db.close()
     db = dbm.connect(path)
     dbm.init(db)
-    assert db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0] == "3"
+    assert db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0] == str(max(dbm.MIGRATIONS))
     assert db.execute("SELECT secrecy, stt FROM documents WHERE id=1").fetchone()[:] == ("", "2026-0001")
     assert db.execute("SELECT secrecy FROM folders WHERE id=1").fetchone()[0] == ""
     dbm.init(db)  # chạy lại không lỗi

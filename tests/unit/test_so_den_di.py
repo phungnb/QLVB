@@ -4,6 +4,7 @@ import sqlite3
 
 import pytest
 
+from qlvb.core.db import MIGRATIONS
 from qlvb.errors import QlvbError
 from qlvb.services import backup
 from qlvb.services.store import Store
@@ -232,7 +233,7 @@ def test_migration_tu_ban_cu(store, src, tmp_path):
     s2 = Store(root)
     try:
         assert s2.get_doc(i)["summary"] == "Văn bản có từ bản cũ"
-        assert s2.q1("SELECT value FROM meta WHERE key='schema_version'")["value"] == "3"
+        assert s2.q1("SELECT value FROM meta WHERE key='schema_version'")["value"] == str(max(MIGRATIONS))
         s2.update_docs([i], {"flow": "DI", "doc_date": "2026-01-01"})
         assert s2.get_doc(i)["sent_no"] == "1"
     finally:
