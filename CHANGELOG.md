@@ -18,6 +18,10 @@
 - Màn hình Nhật ký thao tác (Thêm > Nhật ký thao tác): xem mọi thao tác đã ghi (nạp, sửa, chuyển
   thư mục, xóa, đổi tên thư mục, sao lưu...), lọc theo văn bản (STT hoặc id), loại thao tác,
   khoảng ngày và chữ tìm không dấu; xuất đúng bộ lọc đang xem ra Excel.
+- Sổ đến và sổ đi tự đánh số: văn bản Đến được cấp Số đến, văn bản Đi được cấp Số đi tự động khi nạp
+  hoặc khi đổi chiều, đếm riêng theo từng năm. Số đã cấp không cấp lại kể cả khi văn bản bị xóa vĩnh viễn.
+  Sửa tay được ở bảng chi tiết; trùng số cùng chiều, cùng năm sẽ bị chặn và báo rõ. Menu Thêm có
+  "Xuất sổ đến (.xlsx)" và "Xuất sổ đi (.xlsx)" theo năm.
 
 ## 0.4.1 (23/12/2026)
 - Mở tệp bằng phần mềm có sẵn trên máy (trình duyệt, Adobe, Foxit, Word...): nút "Mở" trên từng dòng kết quả,
