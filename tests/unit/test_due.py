@@ -63,8 +63,8 @@ def test_parse_han_sai(q):
     assert "due" not in filters and errors
 
 
-def test_migration_3_du_lieu_cu(store, tmp_path):
-    assert store.q1("SELECT value FROM meta WHERE key='schema_version'")["value"] == "3"
+def test_migration_han_xu_ly_du_lieu_cu(store, tmp_path):
+    assert store.q1("SELECT value FROM meta WHERE key='schema_version'")["value"] == str(max(dbm.MIGRATIONS))
     cols = {r[1] for r in store.db.execute("PRAGMA table_info(documents)")}
     assert {"due_date", "task_status", "assignee"} <= cols
     # DB cũ ở phiên bản 2 mở lên được, văn bản cũ mặc định Chưa xử lý
@@ -87,7 +87,7 @@ def test_migration_3_du_lieu_cu(store, tmp_path):
     dbm.init(db)
     row = db.execute("SELECT due_date, task_status, assignee FROM documents WHERE id=1").fetchone()
     assert tuple(row) == ("", "CHUA_XU_LY", "")
-    assert db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0] == "3"
+    assert db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0] == str(max(dbm.MIGRATIONS))
     db.close()
 
 
