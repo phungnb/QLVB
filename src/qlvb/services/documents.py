@@ -378,56 +378,75 @@ class DocumentMixin:
         if not fields:
             return
         with self.lock:
+            # ghi giá trị cũ từng trường/văn bản trước khi sửa, để hoàn tác quay lại đúng như cũ
+            old_items = []
+            for i in ids:
+                cur = self.get_doc(i)
+                old = {k: cur.get(k) or "" for k in fields if (cur.get(k) or "") != fields[k]}
+                if "flow" in fields and "flow" in old:
+                    # đổi chiều có thể tự cấp số đến/đi: hoàn tác phải trả cả số về như cũ
+                    old.update({k: cur.get(k) or "" for k in ("received_no", "sent_no") if k not in fields})
+                if old:
+                    old_items.append({"id": i, "fields": old})
+            undo_id = self._record_undo("update", {"items": old_items},
+                                        f"Sửa thông tin {len(old_items)} văn bản") if old_items else None
             today = datetime.date.today().isoformat()
             was_expired_by_date = set()
-            with self.tx():
-                for i in ids:
-                    cur_doc = self.get_doc(i)
-                    if cur_doc.get("expiry_date") and cur_doc["expiry_date"] < today:
-                        was_expired_by_date.add(i)
-                    eff = fields.get("effective_date", cur_doc.get("effective_date")) or ""
-                    exp = fields.get("expiry_date", cur_doc.get("expiry_date")) or ""
-                    if eff and exp and exp < eff:
-                        raise QlvbError(f"Ngày hết hiệu lực ({exp}) trước ngày có hiệu lực ({eff}) ở văn bản {cur_doc['stt']}")
-                    eff = dict(cur_doc)
-                    eff.update(fields)
-                    doc_fields = dict(fields)  # riêng từng văn bản: số cấp tự động không lan sang văn bản sau
-                    if eff.get("flow") in REGISTER_FIELD:
-                        flow = eff["flow"]
-                        field = REGISTER_FIELD[flow]
-                        year = _register_year(flow, eff)
-                        if not str(eff.get(field) or "").strip() and "flow" in fields:
-                            # đổi chiều (hoặc đặt lại chiều) mà số còn trống: cấp số tự động
-                            eff[field] = self._next_register_no(flow, year)
-                            doc_fields[field] = eff[field]
-                        elif str(eff.get(field) or "").strip() and \
-                                {"flow", field, "doc_date", "received_date"} & fields.keys():
-                            self._check_register_dup(flow, year, eff[field], exclude_id=i)
-                            self._bump_register_counter(flow, year, eff[field])
-                    sets = ",".join(f"{k}=?" for k in doc_fields)
-                    self.db.execute(f"UPDATE documents SET {sets}, updated_at=? WHERE id=?",
-                                    (*doc_fields.values(), now_iso(), i))
-                    self._reindex(i)
-                    self.audit("UPDATE", i, **doc_fields)
-                    if "secrecy" in fields and (cur_doc.get("secrecy") or "") != fields["secrecy"]:
-                        self.audit("SECRECY_CHANGE", i, old=cur_doc.get("secrecy") or "", new=fields["secrecy"])
-            if {"doc_number", "summary"} & fields.keys():
-                for i in ids:
-                    try:
-                        self.sync_filename(i)
-                    except QlvbError as e:
-                        # thông tin đã lưu; chỉ tên tệp chưa đổi được vì tệp đang mở. Lần sửa sau sẽ đổi lại.
-                        log.info("Chưa đổi tên tệp của văn bản %s: %s", i, e)
-            if "expiry_date" in fields:
-                if "validity" not in fields and (not fields["expiry_date"] or
-                                                 fields["expiry_date"] >= datetime.date.today().isoformat()):
-                    # gia hạn / bỏ hạn: văn bản tự hết hiệu lực trước đó được trả lại 'Còn hiệu lực'
-                    # (trừ khi bị văn bản khác bãi bỏ)
-                    with self.tx():
-                        for i in was_expired_by_date:
-                            self.db.execute("""UPDATE documents SET validity='CON_HIEU_LUC' WHERE id=? AND validity='HET_HIEU_LUC'
-                                AND NOT EXISTS (SELECT 1 FROM relations WHERE to_doc=? AND kind='BAI_BO')""", (i, i))
-                self.expire_due()
+            try:
+                self._update_docs_tx(ids, fields, today, was_expired_by_date)
+            except Exception:
+                self._prune_undo(undo_id, None)
+                raise
+
+    def _update_docs_tx(self, ids, fields, today, was_expired_by_date):
+        with self.tx():
+            for i in ids:
+                cur_doc = self.get_doc(i)
+                if cur_doc.get("expiry_date") and cur_doc["expiry_date"] < today:
+                    was_expired_by_date.add(i)
+                eff = fields.get("effective_date", cur_doc.get("effective_date")) or ""
+                exp = fields.get("expiry_date", cur_doc.get("expiry_date")) or ""
+                if eff and exp and exp < eff:
+                    raise QlvbError(f"Ngày hết hiệu lực ({exp}) trước ngày có hiệu lực ({eff}) ở văn bản {cur_doc['stt']}")
+                eff = dict(cur_doc)
+                eff.update(fields)
+                doc_fields = dict(fields)  # riêng từng văn bản: số cấp tự động không lan sang văn bản sau
+                if eff.get("flow") in REGISTER_FIELD:
+                    flow = eff["flow"]
+                    field = REGISTER_FIELD[flow]
+                    year = _register_year(flow, eff)
+                    if not str(eff.get(field) or "").strip() and "flow" in fields and not self._undoing:
+                        # đổi chiều (hoặc đặt lại chiều) mà số còn trống: cấp số tự động
+                        eff[field] = self._next_register_no(flow, year)
+                        doc_fields[field] = eff[field]
+                    elif str(eff.get(field) or "").strip() and \
+                            {"flow", field, "doc_date", "received_date"} & fields.keys():
+                        self._check_register_dup(flow, year, eff[field], exclude_id=i)
+                        self._bump_register_counter(flow, year, eff[field])
+                sets = ",".join(f"{k}=?" for k in doc_fields)
+                self.db.execute(f"UPDATE documents SET {sets}, updated_at=? WHERE id=?",
+                                (*doc_fields.values(), now_iso(), i))
+                self._reindex(i)
+                self.audit("UPDATE", i, **doc_fields)
+                if "secrecy" in fields and (cur_doc.get("secrecy") or "") != fields["secrecy"]:
+                    self.audit("SECRECY_CHANGE", i, old=cur_doc.get("secrecy") or "", new=fields["secrecy"])
+        if {"doc_number", "summary"} & fields.keys():
+            for i in ids:
+                try:
+                    self.sync_filename(i)
+                except QlvbError as e:
+                    # thông tin đã lưu; chỉ tên tệp chưa đổi được vì tệp đang mở. Lần sửa sau sẽ đổi lại.
+                    log.info("Chưa đổi tên tệp của văn bản %s: %s", i, e)
+        if "expiry_date" in fields:
+            if "validity" not in fields and (not fields["expiry_date"] or
+                                             fields["expiry_date"] >= datetime.date.today().isoformat()):
+                # gia hạn / bỏ hạn: văn bản tự hết hiệu lực trước đó được trả lại 'Còn hiệu lực'
+                # (trừ khi bị văn bản khác bãi bỏ)
+                with self.tx():
+                    for i in was_expired_by_date:
+                        self.db.execute("""UPDATE documents SET validity='CON_HIEU_LUC' WHERE id=? AND validity='HET_HIEU_LUC'
+                            AND NOT EXISTS (SELECT 1 FROM relations WHERE to_doc=? AND kind='BAI_BO')""", (i, i))
+            self.expire_due()
 
     def sync_filename(self, doc_id):
         """Đổi tên tệp hiện hành theo STT/Số/Trích yếu nếu văn bản đã nằm trong thư mục (không phải Bể chứa)."""
@@ -517,7 +536,13 @@ class DocumentMixin:
         """Chuyển văn bản sang thư mục. save_rule = {'kind':..., 'pattern':...} để nhớ quy tắc."""
         with self.lock:
             folder = self.folder(folder_id)
-            ok, errors = 0, []
+            # ghi thư mục cũ từng văn bản trước khi chuyển, để hoàn tác đưa về đúng chỗ
+            items = [{"id": d["id"], "folder_id": d["folder_id"]} for d in (self.get_doc(i) for i in ids)
+                     if not d["is_deleted"] and d["folder_id"] != folder_id]
+            undo_id = self._record_undo(
+                "move", {"items": items},
+                f"Chuyển {len(items)} văn bản vào thư mục “{folder['name']}”") if items else None
+            ok, errors, done = 0, [], set()
             for i in ids:
                 d = self.get_doc(i)
                 if d["is_deleted"]:
@@ -532,7 +557,11 @@ class DocumentMixin:
                 with self.tx():
                     self.db.execute("UPDATE documents SET folder_id=?, updated_at=? WHERE id=?", (folder_id, now_iso(), i))
                     self.audit("MOVE", i, to=folder["rel_dir"])
-                ok += 1
+                ok += 1; done.add(i)
+            # chỉ hoàn tác những văn bản đã chuyển được (tệp đang mở thì văn bản giữ thư mục cũ)
+            kept = [it for it in items if it["id"] in done]
+            self._prune_undo(undo_id, {"items": kept} if kept else None,
+                             f"Chuyển {len(kept)} văn bản vào thư mục “{folder['name']}”")
             if save_rule and save_rule.get("pattern"):
                 self.add_rule(folder_id, save_rule.get("kind", "NUMBER_CONTAINS"), save_rule["pattern"])
             self._batch_result(ok, errors, "chuyển")

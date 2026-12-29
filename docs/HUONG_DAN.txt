@@ -73,6 +73,10 @@ QLVB - PHẦN MỀM QUẢN LÝ VĂN BẢN CHẠY TRÊN MÁY (bản thử nội b
    - Nhật ký thao tác: Thêm > Nhật ký thao tác để xem ai đã làm gì, lúc nào (nạp, sửa, chuyển
      thư mục, xóa, sao lưu...). Lọc theo STT văn bản, loại thao tác, khoảng ngày, hoặc gõ chữ
      tìm không dấu; bấm "Xuất Excel" để xuất đúng phần đang lọc ra tệp .xlsx trong thư mục exports.
+   - Hoàn tác: lỡ tay chuyển thư mục, sửa thông tin hàng loạt, xóa vào Thùng rác hay đổi tên
+     thư mục thì bấm nút "Hoàn tác" ở thanh trên cùng (hoặc Ctrl+Z) để quay lại như cũ.
+     Rê chuột lên nút để xem thao tác sắp hoàn tác; bấm nhiều lần lùi dần qua các thao tác trước.
+     Nếu tệp đang mở trong Word/Excel, phần mềm báo rõ và giữ nguyên dữ liệu: đóng tệp rồi bấm lại.
 
 3. LƯU Ý
    - Có thể mở và sửa tệp bằng Office ngay trong kho. Lần mở phần mềm sau, tệp được đánh dấu

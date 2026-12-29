@@ -1,4 +1,4 @@
-"""Thao tác kho: nạp, tải lên, quét ổ đĩa, đối soát, sao lưu, xuất sổ, inbox, nhật ký thao tác."""
+"""Thao tác kho: nạp, tải lên, quét ổ đĩa, đối soát, sao lưu, xuất sổ, inbox, nhật ký thao tác, hoàn tác."""
 import datetime
 import os
 import re
@@ -206,3 +206,15 @@ def audit_export(req: AuditExportReq, ctx: AppContext = Depends(get_ctx)):
     return ctx.store.export_audit_xlsx(os.path.join(out_dir, name), document_id=req.document_id,
                                        action=req.action or None, date_from=req.date_from,
                                        date_to=req.date_to, q=req.q)
+
+
+@router.get("/undo")
+def undo_info(ctx: AppContext = Depends(get_ctx)):
+    """Mô tả thao tác gần nhất có thể hoàn tác (undo = null nếu không còn gì)."""
+    return {"undo": ctx.store.undo_info()}
+
+
+@router.post("/undo")
+def undo(ctx: AppContext = Depends(get_ctx)):
+    r = ctx.store.undo_last()
+    return {"ok": True, **r}

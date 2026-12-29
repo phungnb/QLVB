@@ -22,7 +22,11 @@ class LifecycleMixin:
 
     def trash_docs(self, ids):
         with self.lock:
-            ok, errors = 0, []
+            # ghi danh sách trước khi đưa vào Thùng rác, để hoàn tác khôi phục đúng những văn bản này
+            todo = [i for i in ids if not self.get_doc(i)["is_deleted"]]
+            undo_id = self._record_undo("trash", {"ids": todo},
+                                        f"Đưa {len(todo)} văn bản vào Thùng rác") if todo else None
+            ok, errors, done = 0, [], []
             for i in ids:
                 d = self.get_doc(i)
                 if d["is_deleted"]:
@@ -35,7 +39,9 @@ class LifecycleMixin:
                 with self.tx():
                     self.db.execute("UPDATE documents SET is_deleted=1, deleted_at=? WHERE id=?", (now_iso(), i))
                     self.audit("TRASH", i)
-                ok += 1
+                ok += 1; done.append(i)
+            self._prune_undo(undo_id, {"ids": done} if done else None,
+                             f"Đưa {len(done)} văn bản vào Thùng rác")
             self._batch_result(ok, errors, "xóa")
 
     def restore_docs(self, ids):
@@ -67,6 +73,7 @@ class LifecycleMixin:
             else:
                 cutoff = (datetime.datetime.now() - datetime.timedelta(days=older_than_days)).strftime("%Y-%m-%d %H:%M:%S")
                 rows = self.q("SELECT id FROM documents WHERE is_deleted=1 AND deleted_at < ?", (cutoff,))
+            self._drop_undo_refs(doc_ids=[r["id"] for r in rows])
             for r in rows:
                 i = r["id"]
                 files = self.q("SELECT * FROM files WHERE document_id=?", (i,))

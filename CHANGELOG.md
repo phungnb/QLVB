@@ -26,6 +26,10 @@
   thì kế thừa từ thư mục cha gần nhất có đặt. Lọc ở "Lọc thêm", gõ nhanh `mat:mat`, `mat:"tối mật"`,
   `mat:noi-bo`; đặt hàng loạt cho nhiều văn bản; đổi độ mật có ghi nhật ký. Đây chỉ là nhãn phân loại,
   không mã hóa: tệp vẫn mở được bằng Explorer.
+- Hoàn tác thao tác gần nhất: nút "Hoàn tác" trên thanh trên cùng (hoặc Ctrl+Z) quay lại thao tác
+  vừa làm — chuyển thư mục, sửa thông tin hàng loạt, đưa vào Thùng rác, đổi tên thư mục.
+  Bấm nhiều lần lùi dần qua các thao tác trước. Rê chuột lên nút để xem thao tác sắp hoàn tác.
+  Chuyển thư mục tự động theo quy tắc khi nạp tệp không tính là thao tác để hoàn tác.
 
 ## 0.4.1 (23/12/2026)
 - Mở tệp bằng phần mềm có sẵn trên máy (trình duyệt, Adobe, Foxit, Word...): nút "Mở" trên từng dòng kết quả,
