@@ -59,6 +59,9 @@ QLVB - PHẦN MỀM QUẢN LÝ VĂN BẢN CHẠY TRÊN MÁY (bản thử nội b
      rõ tệp nào hỏng. Nhập thư mục đích là một thư mục MỚI (hoặc trống hẳn), ví dụ D:\QLVB_khoi_phuc.
      Phần mềm không ghi đè kho đang dùng và không khôi phục vào trong kho đang dùng. Khôi phục xong,
      mở thư mục đích để kiểm tra trước khi dùng.
+   - Nhật ký thao tác: Thêm > Nhật ký thao tác để xem ai đã làm gì, lúc nào (nạp, sửa, chuyển
+     thư mục, xóa, sao lưu...). Lọc theo STT văn bản, loại thao tác, khoảng ngày, hoặc gõ chữ
+     tìm không dấu; bấm "Xuất Excel" để xuất đúng phần đang lọc ra tệp .xlsx trong thư mục exports.
 
 3. LƯU Ý
    - Có thể mở và sửa tệp bằng Office ngay trong kho. Lần mở phần mềm sau, tệp được đánh dấu

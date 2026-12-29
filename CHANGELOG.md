@@ -15,6 +15,9 @@
   thư mục backups, kiểm tra gói trước khi khôi phục (gói hỏng báo rõ tệp nào hỏng, thiếu manifest.json
   hoặc thiếu tệp trong gói cũng báo rõ), khôi phục ra thư mục mới/trống hẳn, không ghi đè kho đang dùng,
   có ghi nhật ký RESTORE_BACKUP.
+- Màn hình Nhật ký thao tác (Thêm > Nhật ký thao tác): xem mọi thao tác đã ghi (nạp, sửa, chuyển
+  thư mục, xóa, đổi tên thư mục, sao lưu...), lọc theo văn bản (STT hoặc id), loại thao tác,
+  khoảng ngày và chữ tìm không dấu; xuất đúng bộ lọc đang xem ra Excel.
 
 ## 0.4.1 (23/12/2026)
 - Mở tệp bằng phần mềm có sẵn trên máy (trình duyệt, Adobe, Foxit, Word...): nút "Mở" trên từng dòng kết quả,
