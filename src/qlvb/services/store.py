@@ -49,11 +49,15 @@ class Store(FolderMixin, DocumentMixin, RoutingMixin, LifecycleMixin, SearchMixi
     def tx(self):
         return dbm.Tx(self.db)
 
+    # Một kết nối SQLite dùng chung cho mọi luồng: đọc cũng phải giữ khóa,
+    # nếu không con trỏ của luồng khác chen vào và fetchone() trả None giữa chừng.
     def q(self, sql, args=()):
-        return [dict(r) for r in self.db.execute(sql, args).fetchall()]
+        with self.lock:
+            return [dict(r) for r in self.db.execute(sql, args).fetchall()]
 
     def q1(self, sql, args=()):
-        r = self.db.execute(sql, args).fetchone()
+        with self.lock:
+            r = self.db.execute(sql, args).fetchone()
         return dict(r) if r else None
 
     def audit(self, action, document_id=None, **detail):
